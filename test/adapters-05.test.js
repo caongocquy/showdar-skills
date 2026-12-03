@@ -247,3 +247,22 @@ test('symlink and incomplete marker safety', async () => {
     );
   } finally { await cleanup(base); }
 });
+
+test('generated harness guidance consumes only the verified legacy invocation for the implementation primary', () => {
+  const ids = ['showdar-implement', 'showdar-debug'];
+  for (const guidance of [
+    renderManagedBlock(ids, 'block'),
+    renderManagedBlock(ids, 'file'),
+    renderShowdarAggregator(ids),
+    renderShowdarCommand('showdar-implement'),
+  ]) {
+    assert.match(guidance, /lifecycle\.primary.*showdar-implement/);
+    assert.match(guidance, /availability\.missingLifecyclePrimary.*false/);
+    assert.match(guidance, /availability\.legacyImplementation.*showdar-build/);
+    assert.match(guidance, /native skill loader/);
+    assert.match(guidance, /Do not infer a file path/);
+    assert.match(guidance, /do not change the lifecycle ID, evidence or authority/i);
+  }
+  assert.match(renderShowdarCommand('showdar-implement'), /when it is natively installed/i);
+  assert.match(renderShowdarCommand('showdar-debug'), /Load and follow `showdar-debug`\./);
+});

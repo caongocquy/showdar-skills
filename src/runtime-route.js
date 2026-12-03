@@ -133,7 +133,8 @@ export function formatRoute(data) {
   const lines = [`Lifecycle: ${lifecycle.primary}`, `Domain: ${domain.matches.join(', ') || 'none'}`, `Advisors: ${lifecycle.advisors.join(', ') || 'none'}`, `Mutation: ${intent.mutation}`];
   lines.push(`Availability: ${!a.managed ? 'not-managed / unknown' : a.missingLifecyclePrimary ? 'lifecycle not installed' : 'lifecycle installed'}`);
   if (a.managed) {
-    if (a.legacyImplementation && a.legacyImplementation !== IMPLEMENTATION_ID) {
+    if (lifecycle.primary === 'showdar-implement' && a.missingLifecyclePrimary === false &&
+        a.installed.includes(lifecycle.primary) && a.legacyImplementation === LEGACY_IMPLEMENTATION_ID) {
       lines.push(`Load the installed implementation skill as ${a.legacyImplementation}.`);
     }
     for (const id of [lifecycle.primary, ...lifecycle.advisors, ...domain.matches]) {
