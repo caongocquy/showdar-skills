@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AI_TARGETS, COMPANION_SKILLS, ALL_SKILLS, PROFILE_ALIASES, PROFILES, SKILLS, canonicalProfile, resolveProfile } from '../src/catalog.js';
+import { AI_TARGETS, COMPANION_SKILLS, ALL_SKILLS, PROFILE_ALIASES, PROFILES, SKILLS, canonicalProfile, normalizeSkillName, resolveProfile } from '../src/catalog.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -124,4 +124,12 @@ test('four portable companion skills are installable but excluded from lifecycle
   assert.equal(ALL_SKILLS.length, 26);
   assert.ok(COMPANION_SKILLS.every(x => x.kind === 'companion'));
   assert.ok(COMPANION_SKILLS.every(x => !SKILLS.some(y => y.id === x.id)));
+});
+
+test('explicit build and implement names select the same shipped skill without a second catalog entry', () => {
+  for (const input of ['build', 'showdar-build', 'implement', 'showdar-implement']) {
+    assert.equal(normalizeSkillName(input), 'showdar-build');
+  }
+  assert.equal(ALL_SKILLS.filter(({ id }) => ['showdar-build', 'showdar-implement'].includes(id)).length, 1);
+  assert.throws(() => normalizeSkillName('implementation'), /Unknown skill/);
 });
