@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { buildThinRoutePlan } from '../src/route-plan.js';
-import { routeRequest, projectLifecycle } from '../src/runtime-route.js';
+import { routeRequest, projectLifecycle, formatRoute } from '../src/runtime-route.js';
 import { resolveIntentFromPrompt } from '../src/intent-resolver/index.js';
 import { initProject, initGlobal } from '../src/project.js';
 
@@ -248,3 +248,25 @@ for (const scope of ['project', 'global']) {
     }
   });
 }
+
+test('human route output names the legacy loader only for a verified canonical implementation route', () => {
+  const data = {
+    lifecycle: { primary: 'showdar-implement', advisors: [] },
+    domain: { matches: [] },
+    intent: { mutation: 'local-write' },
+    availability: {
+      managed: true, installed: ['showdar-implement'], missingLifecyclePrimary: false,
+      legacyImplementation: 'showdar-build',
+    },
+  };
+  assert.match(formatRoute(data), /Load the installed implementation skill as showdar-build/);
+  for (const changed of [
+    { ...data, lifecycle: { ...data.lifecycle, primary: 'showdar-debug' },
+      availability: { ...data.availability, installed: ['showdar-debug', 'showdar-implement'] } },
+    { ...data, availability: { ...data.availability, missingLifecyclePrimary: true } },
+    { ...data, availability: { ...data.availability, installed: [] } },
+    { ...data, availability: { ...data.availability, legacyImplementation: 'foreign-skill' } },
+  ]) {
+    assert.doesNotMatch(formatRoute(changed), /Load the installed implementation skill/);
+  }
+});

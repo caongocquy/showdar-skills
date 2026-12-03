@@ -122,6 +122,11 @@ installed skills may load directly; this adds no mutation authority.
 
 Managed project guidance invokes `showdar route --stdin --json` for automatic
 selection, then loads the installed lifecycle skill, domain overlays and advisors.
+When `showdar-implement` is the available lifecycle primary and the fresh route
+reports `availability.legacyImplementation: "showdar-build"`, the harness
+loads the legacy name through its native skill loader for that same primary.
+The compatibility marker does not change workflow identity or authority and
+must not be used to guess paths or replace a different missing skill.
 The runtime bridge requires the `showdar` CLI in the harness environment. If it is
 unavailable, native skill descriptions/static discovery are the fallback. No npm
 install, npx fetch, package dependency mutation or remote download happens.
