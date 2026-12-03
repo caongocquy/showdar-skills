@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_SKILLS, COMPANION_SKILLS, SKILLS, getPrimitive, getSkill, isWorkflowSkill, resolveProfile } from '../src/catalog.js';
-import { initProject, addSkill, addSkills, inspectProject, hashTree } from '../src/project.js';
+import { initProject, initGlobal, globalManifestPath, addSkill, addSkills, inspectProject, hashTree } from '../src/project.js';
 import { validateSkillDirectory } from '../src/validate.js';
 import { renderShowdarInstruction } from '../src/adapter-renderers.js';
 
@@ -287,6 +287,95 @@ test('build and implement selections install one managed skill and never adopt a
     assert.equal(manifest.files.filter(({ path: file }) => file.endsWith('/showdar-build')).length, 1);
     await access(customPath);
     await assert.rejects(access(newPath), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+for (const [scope, install, nativeRoot, manifestFor] of [
+  ['project', initProject, f => path.join(f.projectRoot, '.opencode'), f => path.join(f.projectRoot, '.showdar.json')],
+  ['global', initGlobal, f => path.join(f.homeRoot, '.config', 'opencode'), f => globalManifestPath(f.homeRoot)],
+]) {
+  for (const [kind, leaf] of [
+    ['skill', 'skills/showdar-build/SKILL.md'],
+    ['command', 'commands/showdar/build.md'],
+  ]) {
+    test(`setup refuses to refresh a modified implementation ${kind} before other ${scope} writes`, async () => {
+      const f = await fixture();
+      try {
+        const options = { projectRoot: f.projectRoot, homeRoot: f.homeRoot, packageRoot, profile: 'minimal', ai: 'opencode' };
+        const beforeSkills = ['showdar-build', 'showdar-debug'];
+        const afterSkills = ['showdar-build', 'showdar-test'];
+        await install({ ...options, skillIds: beforeSkills });
+        const root = nativeRoot(f);
+        const asset = path.join(root, leaf);
+        const manifest = manifestFor(f);
+        const before = await readFile(manifest, 'utf8');
+        const original = await readFile(asset, 'utf8');
+        const edited = original + '\n# Keep my implementation instructions\n';
+        await writeFile(asset, edited);
+        await assert.rejects(install({ ...options, skillIds: afterSkills }),
+          /Modified Showdar implementation asset; preserve user changes before overwriting/);
+        assert.equal(await readFile(asset, 'utf8'), edited);
+        assert.equal(await readFile(manifest, 'utf8'), before);
+        await access(path.join(root, 'skills/showdar-debug/SKILL.md'));
+        await assert.rejects(access(path.join(root, 'skills/showdar-test')), { code: 'ENOENT' });
+
+        // A pristine retry can complete and safely be repeated.
+        await writeFile(asset, original);
+        await install({ ...options, skillIds: afterSkills });
+        await install({ ...options, skillIds: afterSkills });
+        assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')).skills, afterSkills);
+        await access(path.join(root, 'skills/showdar-test/SKILL.md'));
+      } finally {
+        await rm(f.root, { recursive: true, force: true });
+      }
+    });
+  }
+}
+
+test('rename setup preflights foreign replacement before retiring pristine legacy assets', async () => {
+  const f = await fixture();
+  try {
+    const stagedPackage = path.join(f.root, 'future-package');
+    const source = path.join(stagedPackage, 'skills/showdar-implement');
+    await mkdir(source, { recursive: true });
+    await writeFile(path.join(source, 'SKILL.md'), 'New implementation skill\n');
+    const options = { projectRoot: f.projectRoot, homeRoot: f.homeRoot, profile: 'minimal', ai: 'opencode' };
+    const nativeRoot = path.join(f.projectRoot, '.opencode');
+    const manifest = path.join(f.projectRoot, '.showdar.json');
+    const previous = path.join(nativeRoot, 'skills/showdar-build/SKILL.md');
+    const previousCommand = path.join(nativeRoot, 'commands/showdar/build.md');
+    const replacement = path.join(nativeRoot, 'skills/showdar-implement/SKILL.md');
+    const replacementCommand = path.join(nativeRoot, 'commands/showdar/implement.md');
+    await initProject({ ...options, packageRoot, skillIds: ['showdar-build'] });
+    const before = await readFile(manifest, 'utf8');
+    const oldSkill = await readFile(previous, 'utf8');
+    const oldCommand = await readFile(previousCommand, 'utf8');
+    const upgrade = () => initProject({ ...options, packageRoot: stagedPackage, skillIds: ['showdar-implement'] });
+
+    await mkdir(path.dirname(replacement), { recursive: true });
+    await writeFile(replacement, 'Independent skill\n');
+    await assert.rejects(upgrade(), /Refusing to overwrite existing non-Showdar-managed/);
+    assert.equal(await readFile(manifest, 'utf8'), before);
+    assert.equal(await readFile(previous, 'utf8'), oldSkill);
+    assert.equal(await readFile(previousCommand, 'utf8'), oldCommand);
+    assert.equal(await readFile(replacement, 'utf8'), 'Independent skill\n');
+    await assert.rejects(access(replacementCommand), { code: 'ENOENT' });
+
+    await rm(path.dirname(replacement), { recursive: true });
+    await upgrade();
+    await upgrade();
+    const updated = await readFile(manifest, 'utf8');
+    assert.deepEqual(JSON.parse(updated).skills, ['showdar-implement']);
+    await assert.rejects(access(previous), { code: 'ENOENT' });
+    await assert.rejects(access(previousCommand), { code: 'ENOENT' });
+
+    const edited = 'Modified new implementation command\n';
+    await writeFile(replacementCommand, edited);
+    await assert.rejects(upgrade(), /Modified Showdar implementation asset.*overwriting/);
+    assert.equal(await readFile(replacementCommand, 'utf8'), edited);
+    assert.equal(await readFile(manifest, 'utf8'), updated);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
