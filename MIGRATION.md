@@ -7,6 +7,11 @@ The alias does not install a second skill. Project and global setup
 in Replace mode will not replace or remove a modified, managed implementation skill or
 command. If setup reports a conflict, preserve the edits and reconcile
 the file before retrying; don't delete it just to force the refresh.
+
+Additive project and global installs also check affected native skills and
+generated commands before updating them, including commands for a later member
+in a batch. A foreign destination or a modified owned file blocks the preflight;
+it is never silently overwritten.
 Native skill paths and manifests are not renamed in this step.
 
 During workflow validation and resume, the two full skill IDs refer to one

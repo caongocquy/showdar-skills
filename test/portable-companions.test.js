@@ -380,3 +380,89 @@ test('rename setup preflights foreign replacement before retiring pristine legac
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+for (const scope of ['project', 'global']) {
+  for (const batch of [false, true]) {
+    test(`additive ${scope} ${batch ? 'batch' : 'single'} install rejects foreign command before native writes`, async () => {
+      const f = await fixture();
+      try {
+        const options = { cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', scope };
+        const root = scope === 'global' ? path.join(f.homeRoot, '.config/opencode') : path.join(f.projectRoot, '.opencode');
+        const manifest = scope === 'global' ? globalManifestPath(f.homeRoot) : path.join(f.projectRoot, '.showdar.json');
+        const foreign = path.join(root, 'commands/showdar/build.md');
+        await mkdir(path.dirname(foreign), { recursive: true });
+        await writeFile(foreign, 'independent command\n');
+        const install = () => batch ? addSkills({ ...options, skills: ['debug', 'build'] }) : addSkill({ ...options, skill: 'build' });
+        await assert.rejects(install(), /Refusing to overwrite existing non-Showdar-managed command/);
+        assert.equal(await readFile(foreign, 'utf8'), 'independent command\n');
+        await assert.rejects(access(manifest), { code: 'ENOENT' });
+        for (const id of ['build', 'debug']) await assert.rejects(access(path.join(root, 'skills', 'showdar-' + id)), { code: 'ENOENT' });
+        await assert.rejects(access(path.join(root, 'commands/showdar/debug.md')), { code: 'ENOENT' });
+      } finally {
+        await rm(f.root, { recursive: true, force: true });
+      }
+    });
+  }
+
+  test(`additive ${scope} refresh refuses edited owned commands and preserves manifest and native skill`, async () => {
+    const f = await fixture();
+    try {
+      const options = { cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', scope, skill: 'build' };
+      const root = scope === 'global' ? path.join(f.homeRoot, '.config/opencode') : path.join(f.projectRoot, '.opencode');
+      const manifest = scope === 'global' ? globalManifestPath(f.homeRoot) : path.join(f.projectRoot, '.showdar.json');
+      const command = path.join(root, 'commands/showdar/build.md');
+      const native = path.join(root, 'skills/showdar-build');
+      await addSkill(options);
+      const before = await readFile(manifest, 'utf8');
+      const savedCommand = await readFile(command, 'utf8');
+      const nativeHash = await hashTree(native);
+      await writeFile(command, savedCommand + '\ncustom instructions\n');
+      await assert.rejects(addSkill({ ...options, packageVersion: '0.18.2' }), /Modified Showdar-owned command/);
+      assert.equal(await readFile(manifest, 'utf8'), before);
+      assert.equal(await readFile(command, 'utf8'), savedCommand + '\ncustom instructions\n');
+      assert.equal(await hashTree(native), nativeHash);
+      await writeFile(command, savedCommand);
+      const retry = await addSkill(options);
+      assert.equal(retry.added, false);
+      assert.equal(await hashTree(native), nativeHash);
+    } finally {
+      await rm(f.root, { recursive: true, force: true });
+    }
+  });
+}
+
+test('additive target expansion refuses edited owned native skill before writing any new target', async () => {
+  const f = await fixture();
+  try {
+    const options = { cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', skill: 'build' };
+    await addSkill(options);
+    const manifest = path.join(f.projectRoot, '.showdar.json');
+    const before = await readFile(manifest, 'utf8');
+    const asset = path.join(f.projectRoot, '.opencode/skills/showdar-build/SKILL.md');
+    await writeFile(asset, 'edited implementation\n');
+    await assert.rejects(addSkill({ ...options, ai: 'all' }), /Modified Showdar-owned skill/);
+    assert.equal(await readFile(asset, 'utf8'), 'edited implementation\n');
+    assert.equal(await readFile(manifest, 'utf8'), before);
+    await assert.rejects(access(path.join(f.projectRoot, '.agents/skills/showdar-build')), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('additive batch preflights inherited targets after an earlier member would expand them', async () => {
+  const f = await fixture();
+  try {
+    const options = { cwd: f.projectRoot, home: f.homeRoot, packageRoot };
+    await addSkill({ ...options, ai: 'opencode', skill: 'build' });
+    const manifest = path.join(f.projectRoot, '.showdar.json');
+    const before = await readFile(manifest, 'utf8');
+    const asset = path.join(f.projectRoot, '.opencode/skills/showdar-build/SKILL.md');
+    await writeFile(asset, 'edited implementation\n');
+    await assert.rejects(addSkills({ ...options, ai: 'codex', skills: ['debug', 'build'] }), /Modified Showdar-owned skill/);
+    assert.equal(await readFile(manifest, 'utf8'), before);
+    assert.equal(await readFile(asset, 'utf8'), 'edited implementation\n');
+    await assert.rejects(access(path.join(f.projectRoot, '.agents/skills/showdar-debug')), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

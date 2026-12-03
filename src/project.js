@@ -745,6 +745,34 @@ export async function inspectGlobal({ homeRoot = homedir() } = {}) {
   });
 }
 
+function recordedAssetHashes(manifest) {
+  return new Map((manifest?.files ?? []).map(({ path, hash }) => [path, hash]));
+}
+
+async function preflightAdditiveAsset({ baseRoot, destination, hashes, kind, managedRoots = [] }) {
+  await assertSafeManagedPath(baseRoot, destination, managedRoots);
+  if (!(await exists(destination))) return;
+  const relative = manifestPathFor(baseRoot, destination);
+  if (!hashes.has(relative)) {
+    const label = kind === 'command' ? 'command' : 'skill or command';
+    throw new Error(`Refusing to overwrite existing non-Showdar-managed ${label}: ${destination}`);
+  }
+  if (await hashTree(destination) !== hashes.get(relative)) {
+    throw new Error(`Modified Showdar-owned ${kind}; refusing to overwrite user changes: ${relative}`);
+  }
+}
+
+async function preflightAdditiveCommands({ baseRoot, home, scope, skillIds, targets, hashes, managedRoots = [] }) {
+  const filenames = [...new Set([...skillIds.map(id => id.replace(/^showdar-/, '') + '.md'), 'skill.md'])];
+  for (const target of targets) {
+    const root = scope === 'global' ? globalCommandRootForTarget(target, { homeRoot: home }) : commandRootFor(target, baseRoot);
+    if (!root) continue;
+    for (const filename of filenames) {
+      await preflightAdditiveAsset({ baseRoot, destination: path.join(root, filename), hashes, kind: 'command', managedRoots });
+    }
+  }
+}
+
 export async function addSkill({ cwd, skill, ai = null, scope = null, home = homedir(), packageRoot, packageVersion = '0.2.0' }) {
   const skillId = normalizeSkillName(skill);
   const baseRoot = scope === 'global' ? home : cwd;
@@ -782,6 +810,7 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
   const migratedSkills = migratingBrainstorm
     ? migrateBrainstormSelection(existingManifest.skills)
     : existingManifest?.skills ?? [];
+  const hashes = recordedAssetHashes(existingManifest);
   const effectiveAi = ai ?? existingManifest?.ai ?? 'universal';
   const effectiveScope = scope ?? existingManifest?.scope ?? 'project';
   if (effectiveAi !== 'all' && !NATIVE_TARGETS.includes(effectiveAi)) throw new Error(`Unknown AI target "${effectiveAi}".`);
@@ -814,6 +843,8 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
       destinations.push(destination);
     }
 
+    await preflightAdditiveCommands({ baseRoot, home, scope: effectiveScope, skillIds: migratedSkills,
+      targets: existingManifest.commandHarness ?? [], hashes });
     for (const destination of destinations) {
       await copyOwned({ baseRoot, source, destination, priorOwned, newFiles: refreshedFiles });
     }
@@ -855,16 +886,8 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
   const alreadyInstalled = destinations.every(destination =>
     priorOwned.has(manifestPathFor(baseRoot, destination)));
 
-  // Inspect every target before copying anything. Never overwrite foreign skills.
   for (const destination of destinations) {
-    await assertSafeManagedPath(baseRoot, destination, managedRoots);
-    const relative = manifestPathFor(baseRoot, destination);
-    if ((await exists(destination)) && !priorOwned.has(relative)) {
-      throw new Error(`Refusing to overwrite existing non-Showdar-managed skill or command: ${destination}`);
-    }
-  }
-  for (const destination of destinations) {
-    await copyOwned({ baseRoot, source, destination, priorOwned, newFiles: files, managedRoots });
+    await preflightAdditiveAsset({ baseRoot, destination, hashes, kind: 'skill', managedRoots });
   }
 
   const commandHarnesses = [];
@@ -881,6 +904,11 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
   const allSkillIds = [...new Set([...migratedSkills, skillId])];
   const newCommands = [];
   const harnessTargets = [...new Set([...(existingManifest?.commandHarness ?? []), ...commandHarnesses.map(c => c.target)])];
+  await preflightAdditiveCommands({ baseRoot, home, scope: effectiveScope, skillIds: allSkillIds,
+    targets: harnessTargets, hashes, managedRoots });
+  for (const destination of destinations) {
+    await copyOwned({ baseRoot, source, destination, priorOwned, newFiles: files, managedRoots });
+  }
   for (const target of harnessTargets) {
     const root = effectiveScope === 'global' ? globalCommandRootForTarget(target, { homeRoot: home }) : commandRootFor(target, cwd);
     if (!root) continue;
@@ -939,26 +967,41 @@ export async function addSkills({ cwd, skills, ai = null, scope = null, home = h
   const existing = await readManifest(manifestPath, baseRoot);
   const effectiveAi = ai ?? existing?.ai ?? 'universal';
   const targets = resolveTargets(effectiveAi);
-  const owned = ownedPathSet(existing);
+  const hashes = recordedAssetHashes(existing);
+  const plannedTargets = new Set(existing?.targets ?? []);
+  const commandTargets = new Set(existing?.commandHarness ?? []);
+  const installedSkills = existing?.skills ?? [];
   const managedRoots = scope === 'global'
-    ? [...new Set(NATIVE_TARGETS.map(target => globalSkillRootFor(target, { homeRoot: home })))]
+    ? [...new Set(NATIVE_TARGETS.flatMap(target => [
+      globalSkillRootFor(target, { homeRoot: home }),
+      globalCommandRootForTarget(target, { homeRoot: home }),
+    ].filter(Boolean)))]
     : [];
-  // Preflight packaged inputs and all requested target paths before writing.
+
+  // A later member's deterministic conflict must not leave an earlier member installed.
   for (const skillId of skillIds) {
     const source = path.join(packageRoot, 'skills', skillId, 'SKILL.md');
     if (!(await exists(source))) throw new Error(`Packaged skill source missing: ${skillId}`);
-    for (const target of targets) {
-      const skillRoot = scope === 'global'
-        ? globalSkillRootFor(target, { homeRoot: home })
-        : skillRootFor(target, cwd);
+    const refreshing = installedSkills.includes(skillId) && targets.every(target => plannedTargets.has(target));
+    for (const target of refreshing ? plannedTargets : targets) {
+      const skillRoot = scope === 'global' ? globalSkillRootFor(target, { homeRoot: home }) : skillRootFor(target, cwd);
       const destination = path.join(skillRoot, skillId);
-      await assertSafeManagedPath(baseRoot, destination, managedRoots);
-      const relative = manifestPathFor(baseRoot, destination);
-      if ((await exists(destination)) && !owned.has(relative)) {
-        throw new Error(`Refusing to overwrite existing non-Showdar-managed skill or command: ${destination}`);
+      if (refreshing) {
+        const relative = manifestPathFor(baseRoot, destination);
+        if (!hashes.has(relative)) continue; // A globally satisfied skill may not own a project copy.
+        await assertSafeManagedPath(baseRoot, destination, managedRoots);
+        if (!(await exists(destination))) throw new Error(`Managed skill missing; refusing partial refresh: ${relative}`);
       }
+      await preflightAdditiveAsset({ baseRoot, destination, hashes, kind: 'skill', managedRoots });
+    }
+    // Earlier additions expose additional targets to later refreshes in this batch.
+    if (!refreshing) for (const target of targets) {
+      plannedTargets.add(target);
+      commandTargets.add(target);
     }
   }
+  const allSkillIds = [...new Set([...installedSkills, ...skillIds])];
+  await preflightAdditiveCommands({ baseRoot, home, scope, skillIds: allSkillIds, targets: commandTargets, hashes, managedRoots });
   const installed = [];
   for (const skill of skillIds) {
     installed.push(await addSkill({ cwd, skill, ai, scope, home, packageRoot, packageVersion }));
