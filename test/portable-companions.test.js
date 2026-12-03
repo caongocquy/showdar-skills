@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL_SKILLS, COMPANION_SKILLS, SKILLS, getPrimitive, getSkill, isWorkflowSkill, resolveProfile } from '../src/catalog.js';
-import { initProject, addSkill, inspectProject, hashTree } from '../src/project.js';
+import { initProject, addSkill, addSkills, inspectProject, hashTree } from '../src/project.js';
 import { validateSkillDirectory } from '../src/validate.js';
 import { renderShowdarInstruction } from '../src/adapter-renderers.js';
 
@@ -263,4 +263,31 @@ test('setup may remove pristine managed implementation assets', async () => {
     await assert.rejects(access(skillPath), { code: 'ENOENT' });
     await assert.rejects(access(commandPath), { code: 'ENOENT' });
   } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('build and implement selections install one managed skill and never adopt an unowned copy', async () => {
+  const f = await fixture();
+  try {
+    const options = { cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', skills: ['build', 'showdar-implement'] };
+    const root = path.join(f.projectRoot, '.opencode', 'skills');
+    const oldPath = path.join(root, 'showdar-build');
+    const newPath = path.join(root, 'showdar-implement');
+    await mkdir(oldPath, { recursive: true });
+    const customPath = path.join(oldPath, 'SKILL.md');
+    await writeFile(customPath, 'unowned implementation notes\n');
+
+    await assert.rejects(addSkills(options), /Refusing to overwrite existing non-Showdar-managed/);
+    assert.equal(await readFile(customPath, 'utf8'), 'unowned implementation notes\n');
+    await assert.rejects(access(path.join(f.projectRoot, '.showdar.json')), { code: 'ENOENT' });
+
+    await rm(oldPath, { recursive: true });
+    await addSkills(options);
+    const manifest = JSON.parse(await readFile(path.join(f.projectRoot, '.showdar.json'), 'utf8'));
+    assert.deepEqual(manifest.skills, ['showdar-build']);
+    assert.equal(manifest.files.filter(({ path: file }) => file.endsWith('/showdar-build')).length, 1);
+    await access(customPath);
+    await assert.rejects(access(newPath), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
 });

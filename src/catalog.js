@@ -102,7 +102,8 @@ export function normalizeSkillName(name) {
   if (typeof name !== 'string' || !name.trim()) throw new Error('Skill name is required.');
   const trimmed = name.trim();
   const canonical = trimmed.startsWith('showdar-') ? trimmed : `showdar-${trimmed}`;
-  const skill = getSkill(canonical);
+  // Accept the upcoming name in explicit selections without adding a second installed skill.
+  const skill = getSkill(canonical) ?? (canonical === 'showdar-implement' ? getSkill('showdar-build') : null);
   if (!skill) {
     const known = ALL_SKILLS.map((s) => s.id.replace(/^showdar-/, '')).join(', ');
     throw new Error(`Unknown skill "${name}". Available skills: ${known}`);

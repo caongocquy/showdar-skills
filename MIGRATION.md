@@ -1,3 +1,14 @@
+# Implementation skill naming transition
+
+Explicit CLI skill selections accept both `build` / `showdar-build` and
+`implement` / `showdar-implement`. All four resolve to the one skill this
+version ships, `showdar-build` (for example, `showdar add implement`).
+The alias does not install a second skill or change path ownership checks.
+Native skill paths, manifests, workflow checkpoints and evidence IDs are
+not renamed in this step.
+
+---
+
 # Upgrade from v0.17.0 to v0.18.0
 
 No manifest, workflow-state or profile migration is required. The catalog remains 18 primitives, four companions and four workflows. Setup now exposes companions and shows profile-included skills separately; installed selections are not automatically changed.
