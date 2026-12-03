@@ -14,6 +14,12 @@ implementation stage. Stored stage names and receipt contents (including
 provenance) are preserved; checkpoints with both names scheduled for that
 stage are rejected. This does not change verification or authorization rules.
 
+During the naming transition, routing can discover a preserved legacy
+installation only at a native target path with one matching v2 ownership
+record and the original recorded hash. When this fallback is used,
+`availability.legacyImplementation` shows the name to load. This is
+read-only: unowned or edited legacy files are not adopted or changed.
+
 ---
 
 # Upgrade from v0.17.0 to v0.18.0
