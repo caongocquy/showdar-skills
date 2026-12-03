@@ -1,4 +1,4 @@
-import { SKILLS } from './catalog.js';
+import { primitiveSkillIdentity, SKILLS } from './catalog.js';
 import { EVIDENCE_KEYS } from './intent.js';
 
 export const STATE_STATUSES = Object.freeze([
@@ -44,7 +44,7 @@ export const DECISION_TYPES = Object.freeze([
   'blocked',
 ]);
 
-const skillIds = new Set(SKILLS.map((s) => s.id));
+const skillIds = new Set(SKILLS.map((s) => primitiveSkillIdentity(s.id)));
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -114,7 +114,7 @@ function validateDecision(decision) {
     errors.push(`decision type must be one of: ${DECISION_TYPES.join(', ')}`);
   }
   if (decision.target !== undefined && decision.target !== null) {
-    if (typeof decision.target !== 'string' || !skillIds.has(decision.target)) {
+    if (typeof decision.target !== 'string' || !skillIds.has(primitiveSkillIdentity(decision.target))) {
       errors.push(`decision target must be a valid skill id or null`);
     }
   }
@@ -145,7 +145,7 @@ export function createExecutionState(options = {}) {
     return { ok: false, errors: ['options must be an object'] };
   }
   const primary = options.primary ?? 'showdar-understand';
-  if (!skillIds.has(primary)) {
+  if (!skillIds.has(primitiveSkillIdentity(primary))) {
     errors.push(`primary must be a valid skill id`);
   }
   // status is derived from decision; do not accept explicit status
@@ -295,7 +295,7 @@ export function resolveDecision(state, context) {
   const isDebug = primarySkill === 'showdar-debug';
   const isRequirements = primarySkill === 'showdar-requirements';
   const isPlan = primarySkill === 'showdar-plan';
-  const isBuild = primarySkill === 'showdar-build';
+  const isBuild = primitiveSkillIdentity(primarySkill) === 'showdar-build';
   const isSecurity = primarySkill === 'showdar-security';
   const isQuality = primarySkill === 'showdar-quality';
   const isTest = primarySkill === 'showdar-test';
@@ -456,8 +456,8 @@ function mapCheckToEvidence(check) {
 }
 
 export function getStopConditions(skill) {
-  const skillDef = SKILLS.find((s) => s.id === skill);
-  if (!skillDef) return [];
+  const id = primitiveSkillIdentity(skill);
+  if (!skillIds.has(id)) return [];
   const stopConditions = {
     'showdar-debug': [
       'root cause proven',
@@ -510,7 +510,7 @@ export function getStopConditions(skill) {
       'review assessment complete',
     ],
   };
-  return stopConditions[skill] ?? [];
+  return stopConditions[id] ?? [];
 }
 
 export { mapCheckToEvidence };
