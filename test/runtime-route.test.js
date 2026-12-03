@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { buildThinRoutePlan } from '../src/route-plan.js';
 import { routeRequest, projectLifecycle } from '../src/runtime-route.js';
 import { resolveIntentFromPrompt } from '../src/intent-resolver/index.js';
+import { initProject, initGlobal } from '../src/project.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'bin/showdar.js');
@@ -186,3 +187,64 @@ test('availability discovers globally owned requested skills without cached proj
     assert.equal(unowned.availability.missingLifecyclePrimary, true);
   } finally { await rm(cwd, { recursive: true, force: true }); }
 });
+
+for (const scope of ['project', 'global']) {
+  test(`implementation discovery requires corroborated ${scope} ownership across the rename`, async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), 'route-implementation-alias-'));
+    const home = path.join(cwd, 'home');
+    const options = { prompt: 'Implement the approved feature', cwd, home, packageRoot: root };
+    const config = { projectRoot: cwd, homeRoot: home, packageRoot: root, ai: 'codex', profile: 'minimal', skillIds: ['showdar-build'] };
+    const projectManifestPath = path.join(cwd, '.showdar.json');
+    const owner = scope === 'global' ? home : cwd;
+    const ownerManifestPath = scope === 'global' ? path.join(home, '.showdar/global.json') : projectManifestPath;
+    const relative = '.agents/skills/showdar-build';
+    try {
+      if (scope === 'global') await initGlobal(config);
+      await initProject(config);
+      const project = JSON.parse(await readFile(projectManifestPath, 'utf8'));
+      // Simulate the future logical ID with a legacy physical asset and original ownership evidence.
+      project.skills = ['showdar-implement'];
+      await writeFile(projectManifestPath, JSON.stringify(project));
+      const manifest = JSON.parse(await readFile(ownerManifestPath, 'utf8'));
+      const owned = manifest.files.find((entry) => entry.path === relative);
+      assert.ok(owned?.hash);
+      const asset = path.join(owner, relative, 'SKILL.md');
+      const original = await readFile(asset, 'utf8');
+
+      async function assertAvailable(expected) {
+        const data = await routeRequest(options);
+        assert.equal(data.lifecycle.primary, 'showdar-build');
+        assert.deepEqual(data.availability.installed, expected ? ['showdar-build'] : []);
+        assert.equal(data.availability.missingLifecyclePrimary, !expected);
+        assert.equal(data.availability.legacyImplementation, expected ? 'showdar-build' : undefined);
+      }
+      await assertAvailable(true);
+      const response = spawnSync(process.execPath, [cli, 'route', '--prompt', options.prompt, '--json'],
+        { cwd, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
+      assert.equal(response.status, 0, response.stderr);
+      assert.deepEqual(JSON.parse(response.stdout).data.availability.installed, ['showdar-build']);
+
+      await writeFile(asset, original + '\nmodified\n');
+      await assertAvailable(false);
+      await writeFile(asset, original);
+      await writeFile(ownerManifestPath, JSON.stringify({ ...manifest, files: [] }));
+      await assertAvailable(false);
+
+      const falsePath = 'foreign/skills/showdar-build';
+      await mkdir(path.join(owner, falsePath), { recursive: true });
+      await writeFile(path.join(owner, falsePath, 'SKILL.md'), original);
+      await writeFile(ownerManifestPath, JSON.stringify({ ...manifest, files: [{ ...owned, path: falsePath }] }));
+      await assertAvailable(false);
+
+      await writeFile(ownerManifestPath, JSON.stringify({ ...manifest, files: [owned, owned] }));
+      await assertAvailable(false);
+
+      await writeFile(ownerManifestPath, JSON.stringify(manifest));
+      await rm(path.join(owner, relative), { recursive: true });
+      await symlink(path.join(owner, falsePath), path.join(owner, relative), 'junction');
+      await assert.rejects(routeRequest(options), /symlink|symbolic/i);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+}

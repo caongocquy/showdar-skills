@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { ALL_SKILLS, SKILLS } from './catalog.js';
-import { globalSkillRootFor, resolveTargets } from './adapters.js';
+import { ALL_SKILLS, primitiveSkillIdentity, SKILLS } from './catalog.js';
+import { globalSkillRootFor, NATIVE_TARGETS, resolveTargets, skillRootFor } from './adapters.js';
 import { resolveIntentFromPrompt } from './intent-resolver/index.js';
 import { assertSafeManagedPath } from './path-safety.js';
+import { hashTree } from './project.js';
 
 async function readJson(file) {
   try {
@@ -20,6 +21,25 @@ async function skillPresent(root, relative) {
   await assertSafeManagedPath(root, file);
   try { return (await stat(file)).isFile(); }
   catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+const LEGACY_IMPLEMENTATION_ID = 'showdar-build';
+const IMPLEMENTATION_ID = SKILLS.find(({ id }) => primitiveSkillIdentity(id) === LEGACY_IMPLEMENTATION_ID)?.id;
+
+function hasImplementationSelection(manifest) {
+  return manifest?.version === 2 && Array.isArray(manifest.skills) &&
+    manifest.skills.filter((id) => primitiveSkillIdentity(id) === LEGACY_IMPLEMENTATION_ID).length === 1;
+}
+
+async function hasOwnedLegacyImplementation(baseRoot, manifest, roots) {
+  if (!hasImplementationSelection(manifest) || !Array.isArray(manifest.files)) return false;
+  for (const root of roots) {
+    const relative = path.relative(baseRoot, path.join(root, LEGACY_IMPLEMENTATION_ID)).replaceAll(path.sep, '/');
+    const entries = manifest.files.filter((entry) => entry?.path === relative);
+    if (entries.length !== 1 || !/^[a-f0-9]{64}$/.test(entries[0].hash ?? '')) continue;
+    if (await skillPresent(baseRoot, relative) && await hashTree(path.join(baseRoot, relative)) === entries[0].hash) return true;
+  }
+  return false;
 }
 
 // ponytail: inline JSON trigger arrays only; use a YAML parser if the canonical format changes.
@@ -53,6 +73,7 @@ export async function routeRequest({ prompt, cwd, packageRoot, home = homedir() 
   await assertSafeManagedPath(cwd, path.join(cwd, '.showdar.json'));
   const manifest = await readJson(path.join(cwd, '.showdar.json'));
   const installed = new Set();
+  let legacyImplementation = null;
   if (manifest) {
     if (manifest.version !== 2 || !Array.isArray(manifest.skills) || !Array.isArray(manifest.files)) throw new Error('Invalid managed Showdar manifest v2.');
     for (const id of manifest.skills) {
@@ -67,6 +88,8 @@ export async function routeRequest({ prompt, cwd, packageRoot, home = homedir() 
       const global = await readJson(globalPath);
       const owned = new Set((global?.files ?? []).map(e => e.path));
       for (const entry of manifest.satisfiedByGlobal ?? []) {
+        // A differently spelled implementation selection must use the strict ownership fallback below.
+        if (primitiveSkillIdentity(entry.skill) === LEGACY_IMPLEMENTATION_ID && entry.skill !== IMPLEMENTATION_ID) continue;
         if (manifest.skills.includes(entry.skill) && typeof entry.path === 'string' && path.basename(entry.path) === entry.skill && owned.has(entry.path) && await skillPresent(home, entry.path)) installed.add(entry.skill);
       }
       const targets = manifest.targets?.length ? manifest.targets : manifest.ai ? resolveTargets(manifest.ai) : [];
@@ -78,6 +101,16 @@ export async function routeRequest({ prompt, cwd, packageRoot, home = homedir() 
           if (owned.has(relative) && await skillPresent(home, relative)) installed.add(id);
         }
       }
+      if (IMPLEMENTATION_ID && !installed.has(IMPLEMENTATION_ID) && hasImplementationSelection(manifest)) {
+        const knownTargets = targets.filter((target) => NATIVE_TARGETS.includes(target));
+        const projectRoots = knownTargets.map((target) => skillRootFor(target, cwd));
+        const globalRoots = knownTargets.map((target) => globalSkillRootFor(target, { homeRoot: home }));
+        if (await hasOwnedLegacyImplementation(cwd, manifest, projectRoots) ||
+            await hasOwnedLegacyImplementation(home, global, globalRoots)) {
+          installed.add(IMPLEMENTATION_ID);
+          legacyImplementation = LEGACY_IMPLEMENTATION_ID;
+        }
+      }
     }
   }
   return {
@@ -86,6 +119,7 @@ export async function routeRequest({ prompt, cwd, packageRoot, home = homedir() 
     domain,
     availability: {
       managed: manifest !== null,
+      ...(legacyImplementation ? { legacyImplementation } : {}),
       installed: manifest ? [...installed].sort() : null,
       missingLifecyclePrimary: manifest ? !installed.has(lifecycle.primary) : null,
       missingAdvisors: manifest ? lifecycle.advisors.filter(id => !installed.has(id)) : null,
@@ -99,6 +133,9 @@ export function formatRoute(data) {
   const lines = [`Lifecycle: ${lifecycle.primary}`, `Domain: ${domain.matches.join(', ') || 'none'}`, `Advisors: ${lifecycle.advisors.join(', ') || 'none'}`, `Mutation: ${intent.mutation}`];
   lines.push(`Availability: ${!a.managed ? 'not-managed / unknown' : a.missingLifecyclePrimary ? 'lifecycle not installed' : 'lifecycle installed'}`);
   if (a.managed) {
+    if (a.legacyImplementation && a.legacyImplementation !== IMPLEMENTATION_ID) {
+      lines.push(`Load the installed implementation skill as ${a.legacyImplementation}.`);
+    }
     for (const id of [lifecycle.primary, ...lifecycle.advisors, ...domain.matches]) {
       const present = a.installed.includes(id);
       lines.push(`${id}: ${present ? 'installed' : 'not installed'}`);
