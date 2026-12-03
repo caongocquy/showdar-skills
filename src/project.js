@@ -229,6 +229,16 @@ async function removeLegacySetupCommands(entries) {
   for (const entry of entries) await rm(entry.target, { recursive: true, force: true });
 }
 
+function isImplementationAssetPath(relative) {
+  return /(^|\/)(skills\/showdar-(build|implement)|commands\/showdar\/(build|implement)\.md)$/.test(relative);
+}
+
+async function assertPristineImplementationAsset(target, relative, hash, operation) {
+  if (isImplementationAssetPath(relative) && await exists(target) && await hashTree(target) !== hash) {
+    throw new Error(`Modified Showdar implementation asset; preserve user changes before ${operation}: ${relative}`);
+  }
+}
+
 async function initInstallation({
   baseRoot, manifestPath, packageRoot, profile, ai, skillIds, packageVersion = '0.2.0',
   scope, homeRoot = homedir(),
@@ -240,6 +250,7 @@ async function initInstallation({
   const targets = resolveTargets(ai);
   const prior = await readManifest(manifestPath, baseRoot);
   const priorOwned = ownedPathSet(prior);
+  const priorHashes = new Map((prior?.files ?? []).map(({ path, hash }) => [path, hash]));
   const desiredPaths = new Set();
 
   const skillRoots = uniqueRoots(targets, (t) => scope === 'project' ? skillRootFor(t, baseRoot) : globalSkillRootFor(t, { homeRoot }));
@@ -338,11 +349,7 @@ async function initInstallation({
       if (isLegacyBrainstormPath(entry.path) && await exists(targetPath) && await hashTree(targetPath) !== entry.hash) {
         throw new Error('Modified retired Showdar skill; preserve user changes before migrating: ' + entry.path);
       }
-      // Protect local edits before the managed implementation skill changes names.
-      if (/(^|\/)(skills\/showdar-build|commands\/showdar\/build\.md)$/.test(entry.path) &&
-          await exists(targetPath) && await hashTree(targetPath) !== entry.hash) {
-        throw new Error('Modified Showdar implementation asset; preserve user changes before removing: ' + entry.path);
-      }
+      await assertPristineImplementationAsset(targetPath, entry.path, entry.hash, 'removing');
       staleTargets.push(targetPath);
     }
   }
@@ -351,12 +358,15 @@ async function initInstallation({
     await assertSafeManagedPath(baseRoot, destination, managedRoots);
     const rel = manifestPathFor(baseRoot, destination);
     if ((await exists(destination)) && !priorOwned.has(rel)) throw new Error('Refusing to overwrite existing non-Showdar-managed skill or command: ' + destination);
+    await assertPristineImplementationAsset(destination, rel, priorHashes.get(rel), 'overwriting');
   }
   for (const { root } of commandHarnesses) {
     for (const filename of [...skillIds.map(id => id.replace(/^showdar-/, '') + '.md'), 'skill.md']) {
       const dest = path.join(root, filename);
       await assertSafeManagedPath(baseRoot, dest, managedRoots);
-      if ((await exists(dest)) && !priorOwned.has(manifestPathFor(baseRoot, dest))) throw new Error('Foreign command destination: ' + dest);
+      const rel = manifestPathFor(baseRoot, dest);
+      if ((await exists(dest)) && !priorOwned.has(rel)) throw new Error('Foreign command destination: ' + dest);
+      await assertPristineImplementationAsset(dest, rel, priorHashes.get(rel), 'overwriting');
     }
   }
   for (const stale of staleTargets) await rm(stale, { recursive: true, force: true });

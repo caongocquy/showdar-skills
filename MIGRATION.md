@@ -3,7 +3,10 @@
 Explicit CLI skill selections accept both `build` / `showdar-build` and
 `implement` / `showdar-implement`. All four resolve to the one skill this
 version ships, `showdar-build` (for example, `showdar add implement`).
-The alias does not install a second skill or change path ownership checks.
+The alias does not install a second skill. Project and global setup
+in Replace mode will not replace or remove a modified, managed implementation skill or
+command. If setup reports a conflict, preserve the edits and reconcile
+the file before retrying; don't delete it just to force the refresh.
 Native skill paths and manifests are not renamed in this step.
 
 During workflow validation and resume, the two full skill IDs refer to one
