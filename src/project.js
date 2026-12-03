@@ -338,6 +338,11 @@ async function initInstallation({
       if (isLegacyBrainstormPath(entry.path) && await exists(targetPath) && await hashTree(targetPath) !== entry.hash) {
         throw new Error('Modified retired Showdar skill; preserve user changes before migrating: ' + entry.path);
       }
+      // Protect local edits before the managed implementation skill changes names.
+      if (/(^|\/)(skills\/showdar-build|commands\/showdar\/build\.md)$/.test(entry.path) &&
+          await exists(targetPath) && await hashTree(targetPath) !== entry.hash) {
+        throw new Error('Modified Showdar implementation asset; preserve user changes before removing: ' + entry.path);
+      }
       staleTargets.push(targetPath);
     }
   }
