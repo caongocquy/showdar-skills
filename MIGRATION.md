@@ -4,8 +4,12 @@ Explicit CLI skill selections accept both `build` / `showdar-build` and
 `implement` / `showdar-implement`. All four resolve to the one skill this
 version ships, `showdar-build` (for example, `showdar add implement`).
 The alias does not install a second skill or change path ownership checks.
-Native skill paths, manifests, workflow checkpoints and evidence IDs are
-not renamed in this step.
+Native skill paths and manifests are not renamed in this step.
+
+During workflow validation and resume, the two full skill IDs refer to one
+implementation stage. Stored stage names and receipt contents (including
+provenance) are preserved; checkpoints with both names scheduled for that
+stage are rejected. This does not change verification or authorization rules.
 
 ---
 

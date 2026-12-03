@@ -98,6 +98,11 @@ export function isWorkflowSkill(id) {
   return WORKFLOW_SKILLS.some((skill) => skill.id === id);
 }
 
+// Compare persisted primitive IDs without changing their stored spelling.
+export function primitiveSkillIdentity(id) {
+  return id === 'showdar-implement' ? 'showdar-build' : id;
+}
+
 export function normalizeSkillName(name) {
   if (typeof name !== 'string' || !name.trim()) throw new Error('Skill name is required.');
   const trimmed = name.trim();

@@ -1,4 +1,4 @@
-import { WORKFLOW_SKILLS, getWorkflow, SKILLS } from './catalog.js';
+import { WORKFLOW_SKILLS, getWorkflow, primitiveSkillIdentity, SKILLS } from './catalog.js';
 import { EVIDENCE_KINDS, EVIDENCE_QUALITIES, getStopConditions } from './evidence-state.js';
 
 export const WORKFLOW_SCHEMA_VERSION = 1;
@@ -81,7 +81,7 @@ const COMPLETED_KEYS = new Set(['stage', 'completedAt', 'evidenceReceipts', 'sto
 const BLOCKER_KEYS = new Set(['id', 'reason', 'type', 'detail', 'blockedAt']);
 
 const WORKFLOW_IDS = new Set(WORKFLOW_SKILLS.map((w) => w.id));
-const PRIMITIVE_IDS = new Set(SKILLS.map((s) => s.id));
+const PRIMITIVE_IDS = new Set(SKILLS.map((s) => primitiveSkillIdentity(s.id)));
 
 const SELECTABLE_STAGES = Object.freeze({
   'showdar-feature': ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-test', 'showdar-review'],
@@ -147,7 +147,7 @@ function validateReceipt(entry) {
   if (!isRecord(entry)) return ['evidence receipt must be an object'];
   if (!EVIDENCE_KINDS.includes(entry.kind)) errors.push(`receipt kind must be one of: ${EVIDENCE_KINDS.join(', ')}`);
   if (!EVIDENCE_QUALITIES.includes(entry.quality)) errors.push(`receipt quality must be one of: ${EVIDENCE_QUALITIES.join(', ')}`);
-  if (typeof entry.source !== 'string' || !PRIMITIVE_IDS.has(entry.source)) errors.push('receipt source must be a known primitive skill id');
+  if (typeof entry.source !== 'string' || !PRIMITIVE_IDS.has(primitiveSkillIdentity(entry.source))) errors.push('receipt source must be a known primitive skill id');
   if (typeof entry.detail !== 'string' || !entry.detail.trim()) errors.push('receipt detail must be a non-empty string');
   if (!isIsoString(entry.timestamp)) errors.push('receipt timestamp must be ISO8601');
   if (entry.provenance !== undefined && !isRecord(entry.provenance)) errors.push('receipt provenance must be an object');
@@ -155,6 +155,18 @@ function validateReceipt(entry) {
     if (!RECEIPT_KEYS.has(key)) errors.push(`receipt contains unknown key: ${key}`);
   }
   return errors;
+}
+
+function sameStage(left, right) {
+  return primitiveSkillIdentity(left) === primitiveSkillIdentity(right);
+}
+
+function includesStage(stages, stage) {
+  return Array.isArray(stages) && stages.some((candidate) => sameStage(candidate, stage));
+}
+
+function hasMixedImplementationStages(stages) {
+  return Array.isArray(stages) && stages.includes('showdar-build') && stages.includes('showdar-implement');
 }
 
 function snapshotStages(catalog, workflowId) {
@@ -276,16 +288,21 @@ export function validateWorkflowState(input, options = {}) {
   if (!Number.isInteger(input.revision) || input.revision < 0) errors.push('revision must be a non-negative integer');
   if (!isIsoString(input.createdAt)) errors.push('createdAt must be ISO8601');
   if (!isIsoString(input.updatedAt)) errors.push('updatedAt must be ISO8601');
-  if (!Array.isArray(input.candidateStages) || input.candidateStages.some((s) => !PRIMITIVE_IDS.has(s))) errors.push('candidateStages must be known primitive skill ids');
-  if (!Array.isArray(input.selectedStages) || input.selectedStages.some((s) => !PRIMITIVE_IDS.has(s))) errors.push('selectedStages must be known primitive skill ids');
+  if (!Array.isArray(input.candidateStages) || input.candidateStages.some((s) => !PRIMITIVE_IDS.has(primitiveSkillIdentity(s)))) errors.push('candidateStages must be known primitive skill ids');
+  if (!Array.isArray(input.selectedStages) || input.selectedStages.some((s) => !PRIMITIVE_IDS.has(primitiveSkillIdentity(s)))) errors.push('selectedStages must be known primitive skill ids');
   if (new Set(input.selectedStages ?? []).size !== (input.selectedStages ?? []).length) errors.push('selectedStages must not contain duplicates');
 
   const workflowId = input.workflowId;
   const snapshot = catalog;
   const catalogStages = workflowId ? snapshotStages(snapshot, workflowId) : [];
+  for (const [field, stages] of [
+    ['catalog stages', catalogStages], ['candidateStages', input.candidateStages], ['selectedStages', input.selectedStages],
+  ]) {
+    if (hasMixedImplementationStages(stages)) errors.push(`${field} must not schedule both implementation skill IDs`);
+  }
   if (Array.isArray(input.candidateStages) && catalogStages.length) {
     for (const stage of input.candidateStages) {
-      if (!catalogStages.includes(stage)) errors.push(`candidate stage ${stage} is not declared by ${workflowId}`);
+      if (!includesStage(catalogStages, stage)) errors.push(`candidate stage ${stage} is not declared by ${workflowId}`);
     }
   }
   if (Array.isArray(input.selectedStages) && Array.isArray(input.candidateStages)) {
@@ -332,7 +349,7 @@ export function createWorkflowState(workflowId, options = {}) {
   const candidates = options.candidateStages ?? catalogStages;
   if (!Array.isArray(candidates) || !candidates.length) errors.push('candidateStages must be a non-empty array');
   for (const stage of candidates ?? []) {
-    if (!catalogStages.includes(stage)) errors.push(`candidate stage ${stage} is not declared by ${workflowId}`);
+    if (!includesStage(catalogStages, stage)) errors.push(`candidate stage ${stage} is not declared by ${workflowId}`);
   }
   const selected = options.selectedStages ?? candidates;
   if (!Array.isArray(selected) || !selected.length) errors.push('selectedStages must be a non-empty array');
@@ -340,7 +357,7 @@ export function createWorkflowState(workflowId, options = {}) {
     if (!(candidates ?? []).includes(stage)) errors.push(`selected stage ${stage} must be a candidate stage`);
   }
   for (const required of snapshotRequired(catalog, workflowId)) {
-    if (!(selected ?? []).includes(required) && !((options.skippedStages ?? []).some((s) => s.stage === required))) {
+    if (!includesStage(selected, required) && !(options.skippedStages ?? []).some((s) => sameStage(s.stage, required))) {
       errors.push(`required stage ${required} must be selected or explicitly skipped under policy`);
     }
   }
@@ -377,25 +394,25 @@ export function startStage(state, stage) {
   if (state.status === 'INTERRUPTED') throw new Error('cannot start a stage on an INTERRUPTED workflow; resume first');
   if (state.status !== 'READY') throw new Error(`startStage requires READY status; got ${state.status}`);
   if (state.blockers.length > 0) throw new Error('cannot start a stage while blockers remain');
-  if (stage !== state.nextStage) throw new Error(`stage ${stage} is not next; expected ${state.nextStage ?? 'null'}`);
-  return bump(state, { status: 'ACTIVE', activeStage: stage });
+  if (!sameStage(stage, state.nextStage)) throw new Error(`stage ${stage} is not next; expected ${state.nextStage ?? 'null'}`);
+  return bump(state, { status: 'ACTIVE', activeStage: state.nextStage });
 }
 
 export function completeStage(state, stage, receipts) {
   if (state.status !== 'ACTIVE') throw new Error(`completeStage requires ACTIVE status; got ${state.status}`);
-  if (stage !== state.activeStage) throw new Error(`stage ${stage} is not active; active is ${state.activeStage ?? 'null'}`);
+  if (!sameStage(stage, state.activeStage)) throw new Error(`stage ${stage} is not active; active is ${state.activeStage ?? 'null'}`);
   if (!Array.isArray(receipts) || !receipts.length) throw new Error('completeStage requires at least one evidence receipt');
   const stamped = receipts.map((r) => ({ ...r, timestamp: r.timestamp ?? now() }));
   for (const receipt of stamped) {
     const receiptErrors = validateReceipt(receipt);
     if (receiptErrors.length) throw new Error(`Invalid evidence receipt: ${receiptErrors.join('; ')}`);
-    if (receipt.source !== stage) throw new Error(`receipt source ${receipt.source} must match completing stage ${stage}`);
+    if (!sameStage(receipt.source, stage)) throw new Error(`receipt source ${receipt.source} must match completing stage ${stage}`);
   }
   const qualities = stamped.map((r) => r.quality);
   if (qualities.some((q) => q === 'failed' || q === 'missing')) throw new Error('completeStage requires receipts with observed or verified quality');
   if (!qualities.some((q) => q === 'observed' || q === 'verified')) throw new Error('completeStage requires at least one observed or verified receipt');
   const completedEntry = {
-    stage,
+    stage: state.activeStage,
     completedAt: now(),
     evidenceReceipts: stamped,
     stopConditionMet: true,
@@ -554,7 +571,7 @@ export function requiresReverification(kind) {
 }
 
 function workflowApplicableSkill(workflowId, primarySkill, catalog = null) {
-  return snapshotStages(catalog, workflowId).includes(primarySkill);
+  return includesStage(snapshotStages(catalog, workflowId), primarySkill);
 }
 
 export function checkStaleCheckpoint(state, resolution, options = {}) {
@@ -566,7 +583,7 @@ export function checkStaleCheckpoint(state, resolution, options = {}) {
     return { stale: true, reason: 'workflow-no-longer-applicable', detail: `primary ${resolution.primary.skill} is not a stage of ${state.workflowId}` };
   }
   const expectedPrimary = state.activeStage ?? state.nextStage ?? snapshotStages(catalog, state.workflowId)[0];
-  if (resolution.primary.skill !== expectedPrimary) {
+  if (!sameStage(resolution.primary.skill, expectedPrimary)) {
     return { stale: true, reason: 'primary-skill-shifted', detail: `expected ${expectedPrimary}, got ${resolution.primary.skill}` };
   }
   const required = resolution.verificationPlan?.required ?? [];
