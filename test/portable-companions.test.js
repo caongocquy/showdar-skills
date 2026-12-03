@@ -466,3 +466,55 @@ test('additive batch preflights inherited targets after an earlier member would 
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test('additive batch ignores foreign command that an earlier migration removes from the selection', async () => {
+  const f = await fixture();
+  try {
+    await initProject({ ...f, packageRoot, profile: 'minimal', ai: 'cursor', skillIds: ['showdar-debug'] });
+    const legacy = await seedRetiredSkill(f);
+    const foreign = path.join(f.projectRoot, '.opencode/commands/showdar/refine.md');
+    await mkdir(path.dirname(foreign), { recursive: true });
+    await writeFile(foreign, 'independent refine command\n');
+    await addSkills({ cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', skills: ['brainstorm', 'git'] });
+    assert.equal(await readFile(foreign, 'utf8'), 'independent refine command\n');
+    assert.deepEqual(JSON.parse(await readFile(legacy.manifestPath, 'utf8')).skills,
+      ['showdar-debug', 'showdar-brainstorm', 'showdar-git']);
+    await assert.rejects(access(legacy.target), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('additive batch aborts before an earlier member if the later legacy migration would lose edits', async () => {
+  const f = await fixture();
+  try {
+    await initProject({ ...f, packageRoot, profile: 'minimal', ai: 'cursor', skillIds: ['showdar-debug'] });
+    const legacy = await seedRetiredSkill(f);
+    const edited = path.join(legacy.target, 'SKILL.md');
+    const before = await readFile(legacy.manifestPath, 'utf8');
+    await writeFile(edited, 'preserve legacy change\n');
+    await assert.rejects(addSkills({ cwd: f.projectRoot, home: f.homeRoot, packageRoot, ai: 'opencode', skills: ['git', 'brainstorm'] }),
+      /Modified retired Showdar skill/);
+    assert.equal(await readFile(legacy.manifestPath, 'utf8'), before);
+    assert.equal(await readFile(edited, 'utf8'), 'preserve legacy change\n');
+    await assert.rejects(access(path.join(f.projectRoot, '.opencode/skills/showdar-git')), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test('additive batch cannot redirect a project manifest to global scope', async () => {
+  const f = await fixture();
+  try {
+    const manifest = path.join(f.projectRoot, '.showdar.json');
+    const contents = JSON.stringify({ version: 2, scope: 'global', ai: 'opencode', files: [], skills: [] });
+    await writeFile(manifest, contents);
+    await assert.rejects(addSkills({ cwd: f.projectRoot, home: f.homeRoot, packageRoot, skills: ['debug', 'build'] }),
+      /Showdar manifest scope does not match project/);
+    assert.equal(await readFile(manifest, 'utf8'), contents);
+    await assert.rejects(access(globalManifestPath(f.homeRoot)), { code: 'ENOENT' });
+    await assert.rejects(access(path.join(f.homeRoot, '.config')), { code: 'ENOENT' });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

@@ -202,10 +202,6 @@ function isLegacySetupCommandPath(relative) {
   return typeof relative === 'string' && /(^|\/)commands\/showdar-setup\.md$/.test(relative);
 }
 
-function effectiveScopeForManifest(scope, manifest) {
-  return scope ?? manifest?.scope ?? 'project';
-}
-
 async function inspectLegacySetupCommands({ baseRoot, manifest, scope, homeRoot = homedir(), managedRoots = [] }) {
   const entries = (manifest?.files ?? []).filter(entry => isLegacySetupCommandPath(entry.path));
   const results = [];
@@ -745,6 +741,35 @@ export async function inspectGlobal({ homeRoot = homedir() } = {}) {
   });
 }
 
+async function readAdditiveInstallation({ cwd, home, scope }) {
+  const effectiveScope = scope ?? 'project';
+  if (!['global', 'project'].includes(effectiveScope)) throw new Error(`Unknown scope "${effectiveScope}".`);
+  const baseRoot = effectiveScope === 'global' ? home : cwd;
+  const manifestPath = effectiveScope === 'global' ? globalManifestPath(home) : path.join(cwd, PROJECT_MANIFEST);
+  const manifest = await readManifest(manifestPath, baseRoot);
+  if (manifest?.scope != null && manifest.scope !== effectiveScope) {
+    throw new Error(`Showdar manifest scope does not match ${effectiveScope} installation.`);
+  }
+  return { effectiveScope, baseRoot, manifestPath, manifest };
+}
+
+function additiveManagedRoots(scope, home) {
+  if (scope !== 'global') return [];
+  return [...new Set(NATIVE_TARGETS.flatMap(target => [
+    globalSkillRootFor(target, { homeRoot: home }),
+    globalCommandRootForTarget(target, { homeRoot: home }),
+  ].filter(Boolean)))];
+}
+
+function additiveLegacyOptions(baseRoot, manifest, scope, home) {
+  // Some old setup commands were in the parent of the current command root.
+  const legacyRoots = scope === 'global' ? NATIVE_TARGETS.flatMap(target => {
+    const root = globalCommandRootForTarget(target, { homeRoot: home });
+    return root ? [root, path.dirname(root)] : [];
+  }) : [];
+  return { baseRoot, manifest, scope, homeRoot: home, managedRoots: legacyRoots };
+}
+
 function recordedAssetHashes(manifest) {
   return new Map((manifest?.files ?? []).map(({ path, hash }) => [path, hash]));
 }
@@ -775,35 +800,16 @@ async function preflightAdditiveCommands({ baseRoot, home, scope, skillIds, targ
 
 export async function addSkill({ cwd, skill, ai = null, scope = null, home = homedir(), packageRoot, packageVersion = '0.2.0' }) {
   const skillId = normalizeSkillName(skill);
-  const baseRoot = scope === 'global' ? home : cwd;
-
-  const existingManifest = scope === 'global'
-    ? await readManifest(globalManifestPath(home), home)
-    : await readManifest(path.join(cwd, PROJECT_MANIFEST), cwd);
-
-  const migrationRoot = effectiveScopeForManifest(scope, existingManifest) === 'global' ? home : cwd;
-  const migrationScope = effectiveScopeForManifest(scope, existingManifest);
-  const legacyCommands = await inspectLegacySetupCommands({
-    baseRoot: migrationRoot, manifest: existingManifest, scope: migrationScope, homeRoot: home,
-    managedRoots: migrationScope === 'global'
-      ? NATIVE_TARGETS.flatMap(target => {
-          const root = globalCommandRootForTarget(target, { homeRoot: home });
-          return root ? [root, path.dirname(root)] : [];
-        })
-      : [],
-  });
+  const { effectiveScope, baseRoot, manifestPath, manifest: existingManifest } = await readAdditiveInstallation({ cwd, home, scope });
+  const managedRoots = additiveManagedRoots(effectiveScope, home);
+  const legacyOptions = { baseRoot, manifest: existingManifest, scope: effectiveScope, homeRoot: home, managedRoots };
+  const legacyCommands = await inspectLegacySetupCommands(additiveLegacyOptions(baseRoot, existingManifest, effectiveScope, home));
   const legacyPaths = new Set(legacyCommands.map(entry => entry.path));
-  const migrationManagedRoots = migrationScope === 'global'
-    ? [...new Set([
-        ...NATIVE_TARGETS.map(t => globalSkillRootFor(t, { homeRoot: home })),
-        ...NATIVE_TARGETS.filter(t => globalCommandRootForTarget(t, { homeRoot: home })).map(t => globalCommandRootForTarget(t, { homeRoot: home })),
-      ])]
-    : [];
   // On explicit add brainstorm, migrate preexisting CLI-owned v0.16 skill/commands;
   // other adds leave the old managed selection until an explicit profile upgrade.
   const migratingBrainstorm = skillId === 'showdar-brainstorm' && existingManifest?.skills?.includes('showdar-refine');
   const retiredFiles = migratingBrainstorm
-    ? await inspectLegacyBrainstormFiles({ baseRoot: migrationRoot, manifest: existingManifest, scope: migrationScope, homeRoot: home, managedRoots: migrationManagedRoots })
+    ? await inspectLegacyBrainstormFiles(legacyOptions)
     : [];
   const retiredPaths = new Set(retiredFiles.map(entry => entry.path));
   const removedPaths = new Set([...legacyPaths, ...retiredPaths]);
@@ -812,9 +818,7 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
     : existingManifest?.skills ?? [];
   const hashes = recordedAssetHashes(existingManifest);
   const effectiveAi = ai ?? existingManifest?.ai ?? 'universal';
-  const effectiveScope = scope ?? existingManifest?.scope ?? 'project';
   if (effectiveAi !== 'all' && !NATIVE_TARGETS.includes(effectiveAi)) throw new Error(`Unknown AI target "${effectiveAi}".`);
-  if (effectiveScope !== 'project' && effectiveScope !== 'global') throw new Error(`Unknown scope "${effectiveScope}".`);
 
   if (existingManifest?.skills?.includes(skillId) &&
       resolveTargets(effectiveAi).every(target => (existingManifest.targets ?? []).includes(target))) {
@@ -861,19 +865,12 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
     await removeLegacySetupCommands([...legacyCommands, ...retiredFiles]);
     const files = new Map((existingManifest.files ?? []).filter(f => !removedPaths.has(f.path)).map(f => [f.path, f]));
     for (const f of refreshedFiles) files.set(f.path, f);
-    await writeJsonAtomic(effectiveScope === 'global' ? globalManifestPath(home) : path.join(cwd, PROJECT_MANIFEST),
+    await writeJsonAtomic(manifestPath,
       { ...existingManifest, packageVersion, skills: migratedSkills, commands: (existingManifest.commands ?? []).filter(c => !removedPaths.has(c.path)), files: [...files.values()] });
     return { skill: skillId, root: '', destination: '', added: false, scope: effectiveScope, ai: effectiveAi, profile: existingManifest.profile };
   }
 
   const targets = resolveTargets(effectiveAi);
-  const managedRoots = effectiveScope === 'global'
-    ? [...new Set([
-        ...NATIVE_TARGETS.map((t) => globalSkillRootFor(t, { homeRoot: home })),
-        ...NATIVE_TARGETS.filter((t) => globalCommandRootForTarget(t, { homeRoot: home })).map((t) => globalCommandRootForTarget(t, { homeRoot: home })),
-      ])]
-    : [];
-  const manifestPath = effectiveScope === 'global' ? globalManifestPath(home) : path.join(cwd, PROJECT_MANIFEST);
   const source = path.join(packageRoot, 'skills', skillId);
   if (!(await exists(path.join(source, 'SKILL.md')))) throw new Error(`Packaged skill source missing: ${skillId}`);
 
@@ -962,29 +959,23 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
 export async function addSkills({ cwd, skills, ai = null, scope = null, home = homedir(), packageRoot, packageVersion = '0.2.0' }) {
   if (!Array.isArray(skills) || !skills.length) throw new Error('At least one skill is required.');
   const skillIds = [...new Set(skills.map(normalizeSkillName))];
-  const baseRoot = scope === 'global' ? home : cwd;
-  const manifestPath = scope === 'global' ? globalManifestPath(home) : path.join(cwd, PROJECT_MANIFEST);
-  const existing = await readManifest(manifestPath, baseRoot);
+  const { effectiveScope, baseRoot, manifest: existing } = await readAdditiveInstallation({ cwd, home, scope });
   const effectiveAi = ai ?? existing?.ai ?? 'universal';
   const targets = resolveTargets(effectiveAi);
   const hashes = recordedAssetHashes(existing);
   const plannedTargets = new Set(existing?.targets ?? []);
   const commandTargets = new Set(existing?.commandHarness ?? []);
-  const installedSkills = existing?.skills ?? [];
-  const managedRoots = scope === 'global'
-    ? [...new Set(NATIVE_TARGETS.flatMap(target => [
-      globalSkillRootFor(target, { homeRoot: home }),
-      globalCommandRootForTarget(target, { homeRoot: home }),
-    ].filter(Boolean)))]
-    : [];
+  const managedRoots = additiveManagedRoots(effectiveScope, home);
+  await inspectLegacySetupCommands(additiveLegacyOptions(baseRoot, existing, effectiveScope, home));
+  let plannedSkills = existing?.skills ?? [];
 
   // A later member's deterministic conflict must not leave an earlier member installed.
   for (const skillId of skillIds) {
     const source = path.join(packageRoot, 'skills', skillId, 'SKILL.md');
     if (!(await exists(source))) throw new Error(`Packaged skill source missing: ${skillId}`);
-    const refreshing = installedSkills.includes(skillId) && targets.every(target => plannedTargets.has(target));
+    const refreshing = plannedSkills.includes(skillId) && targets.every(target => plannedTargets.has(target));
     for (const target of refreshing ? plannedTargets : targets) {
-      const skillRoot = scope === 'global' ? globalSkillRootFor(target, { homeRoot: home }) : skillRootFor(target, cwd);
+      const skillRoot = effectiveScope === 'global' ? globalSkillRootFor(target, { homeRoot: home }) : skillRootFor(target, cwd);
       const destination = path.join(skillRoot, skillId);
       if (refreshing) {
         const relative = manifestPathFor(baseRoot, destination);
@@ -994,14 +985,22 @@ export async function addSkills({ cwd, skills, ai = null, scope = null, home = h
       }
       await preflightAdditiveAsset({ baseRoot, destination, hashes, kind: 'skill', managedRoots });
     }
-    // Earlier additions expose additional targets to later refreshes in this batch.
-    if (!refreshing) for (const target of targets) {
-      plannedTargets.add(target);
-      commandTargets.add(target);
+    // Check the filenames this member will generate, not a union of all old/new IDs.
+    if (skillId === 'showdar-brainstorm' && plannedSkills.includes('showdar-refine')) {
+      await inspectLegacyBrainstormFiles({ baseRoot, manifest: existing, scope: effectiveScope, homeRoot: home, managedRoots });
+      plannedSkills = migrateBrainstormSelection(plannedSkills);
     }
+    // Earlier additions expose additional targets to later refreshes in this batch.
+    if (!refreshing) {
+      plannedSkills = [...new Set([...plannedSkills, skillId])];
+      for (const target of targets) {
+        plannedTargets.add(target);
+        commandTargets.add(target);
+      }
+    }
+    await preflightAdditiveCommands({ baseRoot, home, scope: effectiveScope, skillIds: plannedSkills,
+      targets: commandTargets, hashes, managedRoots });
   }
-  const allSkillIds = [...new Set([...installedSkills, ...skillIds])];
-  await preflightAdditiveCommands({ baseRoot, home, scope, skillIds: allSkillIds, targets: commandTargets, hashes, managedRoots });
   const installed = [];
   for (const skill of skillIds) {
     installed.push(await addSkill({ cwd, skill, ai, scope, home, packageRoot, packageVersion }));
@@ -1012,7 +1011,7 @@ export async function addSkills({ cwd, skills, ai = null, scope = null, home = h
     alreadyInstalled: installed.filter(entry => !entry.added).length,
     profile: installed.at(-1)?.profile ?? existing?.profile ?? null,
     ai: installed.at(-1)?.ai ?? effectiveAi,
-    scope: installed.at(-1)?.scope ?? scope ?? existing?.scope ?? 'project',
+    scope: installed.at(-1)?.scope ?? effectiveScope,
   };
 }
 
