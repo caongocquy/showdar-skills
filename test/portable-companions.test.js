@@ -222,3 +222,45 @@ test('foreign native refine remains untouched when Showdar never owned it', asyn
     assert.equal(await readFile(path.join(foreign, 'SKILL.md'), 'utf8'), 'user installed independently\n');
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
+
+for (const [label, relative] of [
+  ['skill', '.opencode/skills/showdar-build/SKILL.md'],
+  ['command', '.opencode/commands/showdar/build.md'],
+]) {
+  test(`setup preserves modified managed implementation ${label} when dropping it`, async () => {
+    const f = await fixture();
+    const options = { projectRoot: f.projectRoot, homeRoot: f.homeRoot, packageRoot,
+      profile: 'minimal', ai: 'opencode', packageVersion: '0.18.1' };
+    try {
+      await initProject({ ...options, skillIds: ['showdar-debug', 'showdar-build'] });
+      const target = path.join(f.projectRoot, relative);
+      await access(target);
+      const original = await readFile(target, 'utf8');
+      const edited = original + '\n# Keep my local edits\n';
+      await writeFile(target, edited);
+      const manifestPath = path.join(f.projectRoot, '.showdar.json');
+      const before = await readFile(manifestPath, 'utf8');
+      await assert.rejects(initProject({ ...options, skillIds: ['showdar-debug'] }),
+        /Modified Showdar implementation asset; preserve user changes/);
+      assert.equal(await readFile(target, 'utf8'), edited);
+      assert.equal(await readFile(manifestPath, 'utf8'), before);
+      await access(path.join(f.projectRoot, '.opencode/skills/showdar-debug/SKILL.md'));
+    } finally { await rm(f.root, { recursive: true, force: true }); }
+  });
+}
+
+test('setup may remove pristine managed implementation assets', async () => {
+  const f = await fixture();
+  const options = { projectRoot: f.projectRoot, homeRoot: f.homeRoot, packageRoot,
+    profile: 'minimal', ai: 'opencode', packageVersion: '0.18.1' };
+  try {
+    await initProject({ ...options, skillIds: ['showdar-debug', 'showdar-build'] });
+    const skillPath = path.join(f.projectRoot, '.opencode/skills/showdar-build');
+    const commandPath = path.join(f.projectRoot, '.opencode/commands/showdar/build.md');
+    await access(skillPath);
+    await access(commandPath);
+    await initProject({ ...options, skillIds: ['showdar-debug'] });
+    await assert.rejects(access(skillPath), { code: 'ENOENT' });
+    await assert.rejects(access(commandPath), { code: 'ENOENT' });
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
