@@ -1,4 +1,4 @@
-import { SKILLS, WORKFLOW_SKILLS, PROFILES, PROFILE_ALIASES, getSkill as getBuiltinSkill, getWorkflow as getBuiltinWorkflow } from './catalog.js';
+import { SKILLS, WORKFLOW_SKILLS, PROFILES, PROFILE_ALIASES, getSkill as getBuiltinSkill, getWorkflow as getBuiltinWorkflow, primitiveSkillIdentity } from './catalog.js';
 import { SELECTABLE_STAGES, SKIP_RULES, REQUIRED_STAGES } from './workflow-state.js';
 import {
   validatePackManifest,
@@ -42,6 +42,8 @@ export const BUILTIN_SNAPSHOT = deepFreeze(builtinSnapshot());
 const BUILTIN_SKILL_IDS = new Set(SKILLS.map((s) => s.id));
 const BUILTIN_WORKFLOW_IDS = new Set(WORKFLOW_SKILLS.map((w) => w.id));
 const BUILTIN_PROFILE_NAMES = new Set(Object.keys(PROFILES));
+const IMPLEMENTATION_ALIASES = ['showdar-build', 'showdar-implement'];
+const IMPLEMENTATION_ID = SKILLS.find(({ id }) => primitiveSkillIdentity(id) === 'showdar-build')?.id;
 
 export function createExtensionCatalog({ packs = [], projectOverrides = null } = {}) {
   const errors = [];
@@ -116,7 +118,7 @@ export function createExtensionCatalog({ packs = [], projectOverrides = null } =
       for (const [name, members] of Object.entries(projectOverrides.profiles ?? {})) {
         if (BUILTIN_PROFILE_NAMES.has(name)) { errors.push(`overrides MUST NOT mutate built-in profile: ${name}`); continue; }
         for (const member of members) {
-          if (!BUILTIN_SKILL_IDS.has(member) && !BUILTIN_WORKFLOW_IDS.has(member) && !seenSkillIds.has(member)) {
+          if (!seenSkillIds.has(member) && !(IMPLEMENTATION_ID && IMPLEMENTATION_ALIASES.includes(member))) {
             errors.push(`overrides profile ${name} references unknown id: ${member}`);
           }
         }
@@ -166,8 +168,10 @@ export function getCatalogSkill(catalog, id) {
   const snapshot = catalog ?? BUILTIN_SNAPSHOT;
   const skill = snapshot.skills.find((s) => s.id === id) ?? null;
   if (!skill) return getBuiltinSkill(id);
-  const description = snapshot.overrides?.skillDescriptions?.[id] ?? skill.description;
-  const domain = snapshot.overrides?.skillDomains?.[id];
+  const alias = id === IMPLEMENTATION_ID ? IMPLEMENTATION_ALIASES.find((other) => other !== id) : undefined;
+  const { skillDescriptions, skillDomains } = snapshot.overrides ?? {};
+  const description = skillDescriptions?.[id] ?? (alias && skillDescriptions?.[alias]) ?? skill.description;
+  const domain = skillDomains?.[id] ?? (alias && skillDomains?.[alias]);
   const descChanged = description !== skill.description;
   const domainChanged = domain !== undefined && domain !== skill.domain;
   if (!descChanged && !domainChanged) return skill;

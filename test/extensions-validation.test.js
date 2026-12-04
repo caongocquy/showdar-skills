@@ -191,3 +191,22 @@ test('validation: pack skill path traversal rejected', () => {
   const result = validatePackManifest({ name: 'a', version: '1.0.0', skills: [{ id: 'a/b', path: '../../etc/passwd' }] });
   assert.ok(!result.ok);
 });
+test('validation: implementation alias preserves exact stage and policy declarations', () => {
+  const legacy = 'showdar-build';
+  const next = 'showdar-implement';
+  const workflow = { id: 'team-workflow', description: 'A compatible implementation workflow' };
+  for (const stage of [legacy, next]) {
+    const doc = { ...workflow, stages: [stage], requiredStages: [stage] };
+    const before = JSON.stringify(doc);
+    assert.deepEqual(validateCustomWorkflowDoc(doc), []);
+    assert.equal(JSON.stringify(doc), before);
+    assert.equal(validateProjectOverridesDoc({
+      workflowPolicy: { 'team-workflow': { stages: [stage], requiredStages: [stage] } },
+      profiles: { team: [stage] },
+    }, { knownIds: new Set([legacy]) }).ok, true);
+  }
+  assert.match(validateCustomWorkflowDoc({ ...workflow, stages: [legacy, next] }).join(' '), /duplicates/);
+  assert.match(validateCustomWorkflowDoc({ ...workflow, stages: [legacy], requiredStages: [next] }).join(' '), /subset/);
+  assert.equal(validateProjectOverridesDoc({ profiles: { team: [legacy, next] } }).ok, false);
+  assert.equal(validateProjectOverridesDoc({ profiles: { team: [legacy] } }, { knownIds: new Set(['showdar-review']) }).ok, false);
+});
