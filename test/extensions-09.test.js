@@ -50,6 +50,9 @@ test('create-pack: with workflow', async () => {
   const workflow = JSON.parse(await fs.readFile(workflowPath, 'utf8'));
   assert.equal(workflow.id, 'test-custom-flow');
   assert.ok(workflow.stages.length > 0);
+  assert.deepEqual(workflow.stages, ['showdar-understand', 'showdar-debug', 'showdar-implement', 'showdar-test', 'showdar-review']);
+  assert.deepEqual(workflow.requiredStages, ['showdar-understand', 'showdar-implement', 'showdar-test']);
+  assert.deepEqual(validateCustomWorkflowDoc(workflow), []);
 });
 
 test('create-pack: with profile', async () => {

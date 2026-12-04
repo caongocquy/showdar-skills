@@ -30,8 +30,8 @@ test('plan creates durable Markdown only when complexity and authorized writes w
 });
 
 test('build resumes earliest unmet dependency-ready task, not from unchecked flags alone', async () => {
-  const build = await skillText('showdar-build');
-  const exec = await readFile(path.join(root, 'skills/showdar-build/references/plan-execution.md'), 'utf8');
+  const build = await skillText('showdar-implement');
+  const exec = await readFile(path.join(root, 'skills/showdar-implement/references/plan-execution.md'), 'utf8');
   for (const pattern of [
     /Execute and resume a task plan/i,
     /implemented-unverified/,
@@ -48,7 +48,7 @@ test('build resumes earliest unmet dependency-ready task, not from unchecked fla
 });
 
 test('brainstorm, plan, build, feature, recover, test and review share task handoff', async () => {
-  const names = ['showdar-brainstorm','showdar-plan','showdar-build','showdar-feature','showdar-recover','showdar-test','showdar-review'];
+  const names = ['showdar-brainstorm','showdar-plan','showdar-implement','showdar-feature','showdar-recover','showdar-test','showdar-review'];
   for (const name of names) {
     const doc = await skillText(name);
     assert.match(doc, /approval|approved|spec/i, name);
@@ -58,7 +58,7 @@ test('brainstorm, plan, build, feature, recover, test and review share task hand
   assert.match(await skillText('showdar-feature'), /Resumable plan handoff/);
   assert.match(await skillText('showdar-feature'), /Adaptive TDD companion/);
   assert.match(await skillText('showdar-plan'), /RED.*GREEN.*REFACTOR/);
-  assert.match(await skillText('showdar-build'), /RED.*GREEN.*REFACTOR/);
+  assert.match(await skillText('showdar-implement'), /RED.*GREEN.*REFACTOR/);
   assert.match(await skillText('showdar-recover'), /Resume from persisted plans/);
   assert.match(await skillText('showdar-test'), /Task-plan verification handoff/);
   assert.match(await skillText('showdar-review'), /Saved-plan review checks/);
@@ -72,13 +72,13 @@ test('installed native plan/build skills carry all lazy-loaded references withou
     await mkdir(projectRoot, { recursive: true });
     await mkdir(homeRoot, { recursive: true });
     await initProject({ projectRoot, homeRoot, packageRoot: root, profile: 'minimal',
-      ai: 'cursor', skillIds: ['showdar-plan', 'showdar-build'], packageVersion: '0.17.0' });
+      ai: 'cursor', skillIds: ['showdar-plan', 'showdar-implement'], packageVersion: '0.17.0' });
     for (const p of [
       '.cursor/skills/showdar-plan/SKILL.md',
       '.cursor/skills/showdar-plan/references/plan-persistence.md',
       '.cursor/skills/showdar-plan/examples/persisted-plan.md',
-      '.cursor/skills/showdar-build/SKILL.md',
-      '.cursor/skills/showdar-build/references/plan-execution.md',
+      '.cursor/skills/showdar-implement/SKILL.md',
+      '.cursor/skills/showdar-implement/references/plan-execution.md',
     ]) await access(path.join(projectRoot, p));
     await assert.rejects(access(path.join(projectRoot, 'docs/showdar/plans')));
   } finally { await rm(sandbox, { recursive: true, force: true }); }

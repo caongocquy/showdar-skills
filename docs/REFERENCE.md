@@ -381,7 +381,7 @@ New manifests store the canonical `developer` profile.
 
 ## Test-driven implementation and document layout
 
-The `showdar-tdd` companion is included in developer/backend/qa/full profiles, or can be installed individually with `showdar add tdd --ai cursor`. It runs one scoped RED (reproduced behavior failure), GREEN (passing focused test), REFACTOR (focused test stays passing) cycle at a time and hands actual proof to `showdar-build`. `showdar-test` independently selects integration, regression and E2E coverage; Review returns independent Spec Compliance and Code Quality verdicts. No fabricated RED logs and no ceremonial tests for documentation-only or missing-harness work.
+The `showdar-tdd` companion is included in developer/backend/qa/full profiles, or can be installed individually with `showdar add tdd --ai cursor`. It runs one scoped RED (reproduced behavior failure), GREEN (passing focused test), REFACTOR (focused test stays passing) cycle at a time and hands actual proof to `showdar-implement`. `showdar-test` independently selects integration, regression and E2E coverage; Review returns independent Spec Compliance and Code Quality verdicts. No fabricated RED logs and no ceremonial tests for documentation-only or missing-harness work.
 
 Adaptive documentation persistence uses a project's existing canonical docs first; if none exists, durable approved specs default to `docs/showdar/specs/<feature>.md` and multi-session execution plans default to `docs/showdar/plans/<feature>.md`. Smaller tasks can remain in chat. A saved plan is not execution authorization and task checkboxes require fresh code/test evidence.
 
@@ -398,7 +398,7 @@ These portable instruction contracts retain 26 installable skills and existing w
 | Contract | Packaged reference |
 | --- | --- |
 | Executable vertical-slice planning; verified dependency frontier; expand → migrate → contract | [Task decomposition](../skills/showdar-plan/references/task-decomposition.md) |
-| Inline-first execution; actual subagent capability/isolation; inline or serialized fallback; bounded fixes | [Build execution](../skills/showdar-build/references/plan-execution.md) |
+| Inline-first execution; actual subagent capability/isolation; inline or serialized fallback; bounded fixes | [Build execution](../skills/showdar-implement/references/plan-execution.md) |
 | Independent Spec Compliance / Code Quality gates; missing requirements BLOCKED | [Dual-gate review](../skills/showdar-review/references/dual-gate-review.md) |
 | Public TDD seams, independent expected values and mocks that preserve the tested contract | [Test seams](../skills/showdar-tdd/references/test-seams.md) |
 | Runnable symptom before certainty; controlled experiments and provisional diagnosis when evidence is missing | [Debug feedback](../skills/showdar-debug/references/hypothesis-driven-debugging.md) |
@@ -428,7 +428,7 @@ Four workflow skills compose the primitive stages; see [Workflow skills](#workfl
 | Skill | Use when |
 | --- | --- |
 | `showdar-design` | Product UI needs design direction, UX decisions, responsive layout, accessibility, or visual polish. |
-| `showdar-build` | Implementing or refactoring an agreed application change within existing architecture and contracts. |
+| `showdar-implement` | Implementing or refactoring an agreed application change within existing architecture and contracts. |
 | `showdar-debug` | Observed behavior fails through crashes, regressions, build failures, races, networking, memory, or performance issues. |
 | `showdar-upgrade` | Upgrading dependencies, frameworks, runtimes, or native platforms where compatibility or rollback risk matters. |
 

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { writeFile, mkdir } from 'node:fs/promises';
+import { normalizeSkillName as normalizeBuiltinSkillName, primitiveSkillIdentity } from './catalog.js';
 import { EXTENSION_ERROR_CATEGORIES, createExtensionError } from './extension-errors.js';
 
 const SKILL_TEMPLATE = `---
@@ -188,6 +189,7 @@ function createPackManifest({ name, version, description, vendor, skillName, wit
 
 function createWorkflowDoc({ vendor, workflowName, stages, description }) {
   const workflowId = generateWorkflowId(vendor, workflowName);
+  const implementationStage = stages.find(id => primitiveSkillIdentity(id) === 'showdar-build') ?? normalizeBuiltinSkillName('implement');
   const allowedSkips = stages
     .filter(s => s !== 'showdar-understand')
     .map(stage => ({
@@ -202,7 +204,7 @@ function createWorkflowDoc({ vendor, workflowName, stages, description }) {
     description: description ?? `Custom workflow ${workflowId} for ${stages.join(', ')}`,
     stages,
     allowedSkips,
-    requiredStages: ['showdar-understand', 'showdar-build', 'showdar-test'],
+    requiredStages: ['showdar-understand', implementationStage, 'showdar-test'],
     completionPolicy: {
       allSelectedStagesAccounted: true,
       noBlockers: true,
@@ -301,7 +303,7 @@ async function createPackScaffold({
   // Write workflow if requested
   if (withWorkflow) {
     const workflowId = generateWorkflowId(vendor, withWorkflow);
-    const stages = ['showdar-understand', 'showdar-debug', 'showdar-build', 'showdar-test', 'showdar-review'];
+    const stages = ['showdar-understand', 'showdar-debug', normalizeBuiltinSkillName('implement'), 'showdar-test', 'showdar-review'];
     const workflowDoc = createWorkflowDoc({
       vendor: vendorNorm,
       workflowName: withWorkflow,

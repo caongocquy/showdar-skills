@@ -18,7 +18,7 @@ routes:
     skill: showdar-design
   build:
     triggers: ["implement", "build feature", "refactor", "minimal patch"]
-    skill: showdar-build
+    skill: showdar-implement
   debug:
     triggers: ["bug", "crash", "regression", "wrong behavior", "build failure", "jank", "memory leak", "intermittent"]
     skill: showdar-debug

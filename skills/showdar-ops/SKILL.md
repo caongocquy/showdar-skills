@@ -27,7 +27,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 
 ## When not to use
 
-- Do not use this for application feature implementation; use `showdar-build`.
+- Do not use this for application feature implementation; use `showdar-implement`.
 - Do not use this for delivery/readiness assessment; use `showdar-ship`.
 - Do not use this for local commit, branch, merge, rebase, conflict, or push workflow; use `showdar-git`.
 - Do not create CI/CD, Docker, Kubernetes, Terraform, cloud integrations, monitoring SaaS, release automation, rollback infrastructure, or secrets configuration from an unrelated request.
@@ -115,7 +115,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - Escalate production changes, destructive migrations, resource deletion, secret rotation, release promotion, store submission, signing, and irreversible rollback choices.
 - Escalate missing owner/approver, environment separation, access policy, data impact, downtime budget, recovery point, or observability signal.
 - Escalate CI token over-privilege, untrusted workflow input, compromised artifact, missing provenance, or container escape concerns to `showdar-security` for security analysis.
-- Escalate application code defects to `showdar-build` or `showdar-debug`; do not hide them inside operational configuration advice.
+- Escalate application code defects to `showdar-implement` or `showdar-debug`; do not hide them inside operational configuration advice.
 
 ## Verification
 

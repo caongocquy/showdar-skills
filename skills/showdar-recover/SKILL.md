@@ -62,7 +62,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - Locate the canonical plan and matching approved spec, if present. Never presume `docs/showdar/plans/` is canonical when the repo specifies another path.
 - Compare stable task IDs, spec/plan revisions, source revision, actual executor, Consumes/Produces contracts, task checkboxes and evidence ledger with current Git changes and executable proof. Preserve legacy IDs, canonical paths and historical receipts; enrich only the next relevant handoff.
 - A checked task with stale or missing proof is `implemented-unverified`. Preserve existing and unrelated user edits and reverify rather than automatically repeating the implementation.
-- Identify the first unmet dependency-ready task, then hand it to `showdar-build`. If plan and spec conflict, stop and request a targeted plan revision.
+- Identify the first unmet dependency-ready task, then hand it to `showdar-implement`. If plan and spec conflict, stop and request a targeted plan revision.
 - Do not treat a plan file as Git/implementation authority or rewrite progress without normal preflight.
 - Carry Review's independent Spec Compliance and Code Quality verdicts and revalidate affected stale evidence. Missing or blocked required gates remain incomplete; never fabricate historical TDD/companion/subagent execution.
 - Send the next owner/action changed/protected paths, exact executed proof and gaps; keep workflow checkpoint schema unchanged.
@@ -100,7 +100,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 ### Phase 6 — re-enter normal workflow
 - If root cause unknown -> showdar-debug.
 - If plan is stale because scope changed -> showdar-plan.
-- If implementation is clear -> showdar-build.
+- If implementation is clear -> showdar-implement.
 - If only verification remains -> showdar-test/review as appropriate.
 
 ## Decision points

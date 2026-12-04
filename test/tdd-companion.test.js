@@ -28,7 +28,7 @@ test('TDD skill validates and describes real RED GREEN REFACTOR with no fake rec
   const ref = await readFile(path.join(dir, 'references/red-green-refactor.md'), 'utf8');
   for (const word of [/RED/i, /GREEN/i, /REFACTOR/i, /actual|observed|executed/i, /Git preflight/i,
     /without.*CLI|CLI is unavailable|skills-only/i, /approval/i,
-    /fake|fabricate|never pretend/i, /exemption|unavailable/i, /showdar-build/i]) {
+    /fake|fabricate|never pretend/i, /exemption|unavailable/i, /showdar-implement/i]) {
     assert.match(doc + ref, word);
   }
   assert.match(ref, /missing behavior|expected behavioral assertion/);
@@ -37,7 +37,7 @@ test('TDD skill validates and describes real RED GREEN REFACTOR with no fake rec
 });
 
 test('plan and build cross-reference TDD while Test keeps strategy ownership', async () => {
-  for (const id of ['showdar-plan', 'showdar-build', 'showdar-test', 'showdar-feature', 'showdar-recover']) {
+  for (const id of ['showdar-plan', 'showdar-implement', 'showdar-test', 'showdar-feature', 'showdar-recover']) {
     const text = await skill(id);
     assert.match(text, /showdar-tdd|TDD|RED.*GREEN.*REFACTOR/i, id);
   }
@@ -78,11 +78,11 @@ test('single-skill tdd add preserves existing selection and does not overwrite u
     await mkdir(project, { recursive: true });
     await mkdir(home, { recursive: true });
     await initProject({ projectRoot: project, homeRoot: home, packageRoot: root,
-      profile: 'minimal', ai: 'cursor', skillIds: ['showdar-build'], packageVersion: '0.17.0' });
+      profile: 'minimal', ai: 'cursor', skillIds: ['showdar-implement'], packageVersion: '0.17.0' });
     const added = await addSkill({ cwd: project, home, packageRoot: root, skill:'tdd', packageVersion:'0.17.0' });
     assert.equal(added.skill, 'showdar-tdd');
     await access(path.join(project, '.cursor/skills/showdar-tdd/SKILL.md'));
-    await access(path.join(project, '.cursor/skills/showdar-build/SKILL.md'));
+    await access(path.join(project, '.cursor/skills/showdar-implement/SKILL.md'));
     assert.equal((await inspectProject(project, { homeRoot: home })).healthy, true);
   } finally { await rm(tmp, { recursive:true, force:true }); }
 });

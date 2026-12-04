@@ -2,7 +2,7 @@
 
 Explicit CLI skill selections accept both `build` / `showdar-build` and
 `implement` / `showdar-implement`. All four resolve to the one skill this
-version ships, `showdar-build` (for example, `showdar add implement`).
+version ships, `showdar-implement` (for example, `showdar add implement`).
 The alias does not install a second skill. Project and global setup
 in Replace mode will not replace or remove a modified, managed implementation skill or
 command. If setup reports a conflict, preserve the edits and reconcile
@@ -12,7 +12,26 @@ Additive project and global installs also check affected native skills and
 generated commands before updating them, including commands for a later member
 in a batch. A foreign destination or a modified owned file blocks the preflight;
 it is never silently overwritten.
-Native skill paths and manifests are not renamed in this step.
+Existing project and global manifests keep the old name until a verified
+Replace. Additive requests that include the implementation skill stop before
+changing anything if that scope still selects the old name. For example, to
+preview an existing OpenCode developer profile:
+
+```sh
+showdar setup --mode replace --scope project --ai opencode --profile developer --dry-run
+```
+
+Use your actual scope, target, profile (or `--skills`/`--workflow`), and any
+extra built-in skills you intend to keep. The preview shows the intended
+selection; file and ownership checks run when you apply it. Once reviewed,
+replace `--dry-run` with `--yes`. Installed extension packs and standalone
+workflows are preserved; the generated managed instruction block is refreshed,
+leaving surrounding user text in place. Do not manually adopt or remove
+implementation assets owned by another installer.
+
+If the old global skill is visible to that project, replace the global selection
+first, then update dependent projects. A project-owned legacy skill can still
+be visible alongside the global new name until that project's Replace completes.
 
 During workflow validation and resume, the two full skill IDs refer to one
 implementation stage. Stored stage names and receipt contents (including

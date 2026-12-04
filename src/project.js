@@ -229,8 +229,56 @@ function isImplementationAssetPath(relative) {
   return /(^|\/)(skills\/showdar-(build|implement)|commands\/showdar\/(build|implement)\.md)$/.test(relative);
 }
 
-async function assertPristineImplementationAsset(target, relative, hash, operation) {
-  if (isImplementationAssetPath(relative) && await exists(target) && await hashTree(target) !== hash) {
+function legacyImplementationPaths(scope, baseRoot, targets) {
+  const destinations = new Set();
+  for (const target of targets) {
+    const skillRoot = scope === 'global' ? globalSkillRootFor(target, { homeRoot: baseRoot }) : skillRootFor(target, baseRoot);
+    const commandRoot = scope === 'global' ? globalCommandRootForTarget(target, { homeRoot: baseRoot }) : commandRootFor(target, baseRoot);
+    destinations.add(path.join(skillRoot, 'showdar-build'));
+    if (commandRoot) destinations.add(path.join(commandRoot, 'build.md'));
+  }
+  return destinations;
+}
+
+async function preflightLegacyImplementation({ scope, baseRoot, homeRoot, targets, owned }) {
+  for (const destination of legacyImplementationPaths(scope, baseRoot, targets)) {
+    if (owned.has(manifestPathFor(baseRoot, destination))) continue;
+    await assertSafeManagedPath(baseRoot, destination);
+    if (await exists(destination)) {
+      throw new Error(`Refusing to overwrite existing non-Showdar-managed implementation asset; resolve the conflict with its original installer: ${destination}`);
+    }
+  }
+  if (scope !== 'project') return;
+  for (const destination of legacyImplementationPaths('global', homeRoot, targets)) {
+    await assertSafeManagedPath(homeRoot, destination);
+    if (!await exists(destination)) continue;
+    const manifest = await readManifest(globalManifestPath(homeRoot), homeRoot);
+    if (ownedPathSet(manifest).has(manifestPathFor(homeRoot, destination))) {
+      throw new Error('Legacy showdar-build is visible globally. Preview its replacement with showdar setup --mode replace --scope global --dry-run and your current --ai and --profile/--skills before updating this project.');
+    }
+    throw new Error(`Refusing to overwrite existing non-Showdar-managed global implementation asset; resolve the conflict with its original installer: ${destination}`);
+  }
+}
+
+export async function hasVerifiedCanonicalImplementation(baseRoot, manifest, destination, scope) {
+  if (manifest?.version !== 2 || manifest.scope !== scope || !Array.isArray(manifest.skills) ||
+      manifest.skills.filter(id => id === 'showdar-implement' || id === 'showdar-build').join() !== 'showdar-implement' ||
+      !Array.isArray(manifest.files)) return false;
+  const relative = manifestPathFor(baseRoot, destination);
+  const receipts = manifest.files.filter(entry => entry?.path === relative);
+  if (receipts.length !== 1 || !/^[a-f0-9]{64}$/.test(receipts[0].hash ?? '')) return false;
+  const skill = path.join(destination, 'SKILL.md');
+  await assertSafeManagedPath(baseRoot, skill);
+  const info = await lstatWithoutSymlink(skill).catch(error => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw error;
+  });
+  return Boolean(info?.isFile() && await hashTree(destination) === receipts[0].hash);
+}
+
+async function assertPristineImplementationAsset(target, relative, hash, operation, includeCommandIndex = false) {
+  const isCommandIndex = includeCommandIndex && /(^|\/)commands\/showdar\/skill\.md$/.test(relative);
+  if ((isImplementationAssetPath(relative) || isCommandIndex) && await exists(target) && await hashTree(target) !== hash) {
     throw new Error(`Modified Showdar implementation asset; preserve user changes before ${operation}: ${relative}`);
   }
 }
@@ -239,6 +287,7 @@ async function initInstallation({
   baseRoot, manifestPath, packageRoot, profile, ai, skillIds, packageVersion = '0.2.0',
   scope, homeRoot = homedir(),
 }) {
+  skillIds = [...new Set(skillIds.map(id => id === 'showdar-build' ? normalizeSkillName(id) : id))];
   await mkdir(baseRoot, { recursive: true });
   await assertSafeManagedPath(baseRoot, baseRoot);
   await assertSafeManagedPath(baseRoot, manifestPath);
@@ -246,8 +295,13 @@ async function initInstallation({
   const targets = resolveTargets(ai);
   const prior = await readManifest(manifestPath, baseRoot);
   const priorOwned = ownedPathSet(prior);
+  if (skillIds.includes('showdar-implement')) {
+    await preflightLegacyImplementation({ scope, baseRoot, homeRoot, targets, owned: priorOwned });
+  }
   const priorHashes = new Map((prior?.files ?? []).map(({ path, hash }) => [path, hash]));
   const desiredPaths = new Set();
+  const retainExtensions = scope === 'project' && skillIds.includes('showdar-implement');
+  const extensionFiles = [];
 
   const skillRoots = uniqueRoots(targets, (t) => scope === 'project' ? skillRootFor(t, baseRoot) : globalSkillRootFor(t, { homeRoot }));
   const globalManifest = scope === 'project' ? await readManifest(globalManifestPath(homeRoot), homeRoot) : null;
@@ -271,7 +325,12 @@ async function initInstallation({
       const globalPath = path.join(globalSkillRootFor(target, { homeRoot }), skillId);
       await assertSafeManagedPath(homeRoot, globalPath);
       const globalRelative = manifestPathFor(homeRoot, globalPath);
-      const globalAvailable = Boolean(globalOwned.has(globalRelative) && await exists(globalPath));
+      const globalExists = scope === 'project' && await exists(globalPath);
+      let globalAvailable = globalExists && globalOwned.has(globalRelative);
+      if (skillId === 'showdar-implement' && globalExists && !destinationExists) {
+        globalAvailable = await hasVerifiedCanonicalImplementation(homeRoot, globalManifest, globalPath, 'global');
+        if (!globalAvailable) throw new Error(`Cannot verify global implementation ownership and state: ${globalRelative}. Preserve the global asset and review it before replacing this project selection.`);
+      }
       if (scope === 'project' && globalAvailable && !destinationExists) {
         skippedDuplicates += 1;
         globallySatisfiedSkillIds.add(skillId);
@@ -336,6 +395,15 @@ async function initInstallation({
   const staleTargets = [];
   for (const entry of prior?.files ?? []) {
     const targetPath = safeOwnedPath(baseRoot, entry.path, managedRoots);
+    if (retainExtensions && entry.extension === true) {
+      if (typeof entry.path !== 'string' || !entry.path.startsWith(`${EXTENSION_DIR}/`) || !targetPath ||
+          !isManagedDeletionTarget(baseRoot, targetPath, scope, homeRoot, prior)) {
+        throw new Error('Cannot preserve unrecognized extension ownership record: ' + entry.path);
+      }
+      await assertSafeManagedPath(baseRoot, targetPath, managedRoots);
+      extensionFiles.push(entry);
+      continue;
+    }
     if (targetPath && !desiredPaths.has(entry.path)) {
       if (path.resolve(targetPath) === path.resolve(baseRoot) || !isManagedDeletionTarget(baseRoot, targetPath, scope, homeRoot, prior)) throw new Error('Unsafe stale managed path: ' + entry.path);
       await assertSafeManagedPath(baseRoot, targetPath, managedRoots);
@@ -345,7 +413,7 @@ async function initInstallation({
       if (isLegacyBrainstormPath(entry.path) && await exists(targetPath) && await hashTree(targetPath) !== entry.hash) {
         throw new Error('Modified retired Showdar skill; preserve user changes before migrating: ' + entry.path);
       }
-      await assertPristineImplementationAsset(targetPath, entry.path, entry.hash, 'removing');
+      await assertPristineImplementationAsset(targetPath, entry.path, entry.hash, 'removing', skillIds.includes('showdar-implement'));
       staleTargets.push(targetPath);
     }
   }
@@ -362,12 +430,12 @@ async function initInstallation({
       await assertSafeManagedPath(baseRoot, dest, managedRoots);
       const rel = manifestPathFor(baseRoot, dest);
       if ((await exists(dest)) && !priorOwned.has(rel)) throw new Error('Foreign command destination: ' + dest);
-      await assertPristineImplementationAsset(dest, rel, priorHashes.get(rel), 'overwriting');
+      await assertPristineImplementationAsset(dest, rel, priorHashes.get(rel), 'overwriting', skillIds.includes('showdar-implement'));
     }
   }
   for (const stale of staleTargets) await rm(stale, { recursive: true, force: true });
 
-  const files = [];
+  const files = [...extensionFiles];
   for (const { destination, skillId } of skillDestinations) {
     const source = path.join(packageRoot, 'skills', skillId);
     await copyOwned({ baseRoot, source, destination, priorOwned, newFiles: files, managedRoots });
@@ -410,6 +478,7 @@ async function initInstallation({
     files,
     instructions: instructionFile ? { file: instructionFile.file, kind: instructionFile.kind } : null,
     commandHarness: commandHarnesses.map((c) => c.target),
+    ...(retainExtensions && prior?.extensions !== undefined ? { extensions: prior.extensions } : {}),
   };
 
   await assertSafeManagedPath(baseRoot, manifestPath);
@@ -798,6 +867,12 @@ async function preflightAdditiveCommands({ baseRoot, home, scope, skillIds, targ
   }
 }
 
+function requireImplementationReplace(manifest, requested, scope) {
+  if (requested.includes('showdar-implement') && manifest?.skills?.includes('showdar-build')) {
+    throw new Error(`Legacy showdar-build is still installed in ${scope} scope. Preview its replacement with showdar setup --mode replace --scope ${scope} --dry-run and your current --ai and --profile/--skills before adding the new skill.`);
+  }
+}
+
 export async function addSkill({ cwd, skill, ai = null, scope = null, home = homedir(), packageRoot, packageVersion = '0.2.0' }) {
   const skillId = normalizeSkillName(skill);
   const { effectiveScope, baseRoot, manifestPath, manifest: existingManifest } = await readAdditiveInstallation({ cwd, home, scope });
@@ -819,6 +894,12 @@ export async function addSkill({ cwd, skill, ai = null, scope = null, home = hom
   const hashes = recordedAssetHashes(existingManifest);
   const effectiveAi = ai ?? existingManifest?.ai ?? 'universal';
   if (effectiveAi !== 'all' && !NATIVE_TARGETS.includes(effectiveAi)) throw new Error(`Unknown AI target "${effectiveAi}".`);
+  if (skillId === 'showdar-implement') {
+    await preflightLegacyImplementation({ scope: effectiveScope, baseRoot, homeRoot: home,
+      targets: [...new Set([...resolveTargets(effectiveAi), ...(existingManifest?.targets ?? [])])],
+      owned: ownedPathSet(existingManifest) });
+    requireImplementationReplace(existingManifest, [skillId], effectiveScope);
+  }
 
   if (existingManifest?.skills?.includes(skillId) &&
       resolveTargets(effectiveAi).every(target => (existingManifest.targets ?? []).includes(target))) {
@@ -962,6 +1043,11 @@ export async function addSkills({ cwd, skills, ai = null, scope = null, home = h
   const { effectiveScope, baseRoot, manifest: existing } = await readAdditiveInstallation({ cwd, home, scope });
   const effectiveAi = ai ?? existing?.ai ?? 'universal';
   const targets = resolveTargets(effectiveAi);
+  if (skillIds.includes('showdar-implement')) {
+    await preflightLegacyImplementation({ scope: effectiveScope, baseRoot, homeRoot: home,
+      targets: [...new Set([...targets, ...(existing?.targets ?? [])])], owned: ownedPathSet(existing) });
+    requireImplementationReplace(existing, skillIds, effectiveScope);
+  }
   const hashes = recordedAssetHashes(existing);
   const plannedTargets = new Set(existing?.targets ?? []);
   const commandTargets = new Set(existing?.commandHarness ?? []);

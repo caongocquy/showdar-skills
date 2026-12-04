@@ -61,7 +61,7 @@ test('routing gives security and ops their specific ownership boundaries', async
   for (const phrase of [
     'security intent wins', 'showdar-security', 'showdar-review',
     'operational implementation', 'showdar-ops', 'showdar-ship',
-    'showdar-build', 'showdar-git',
+    'showdar-implement', 'showdar-git',
   ]) assert.match(conflicts.toLowerCase(), new RegExp(phrase.toLowerCase()));
 });
 

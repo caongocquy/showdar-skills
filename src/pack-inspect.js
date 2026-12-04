@@ -207,9 +207,8 @@ async function inspectOverrides(cwd) {
 function computePrecedence(installedManifest, projectOverrides) {
   const fields = {};
   
-  const builtinSkills = new Set(['showdar-understand', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-requirements', 'showdar-quality', 'showdar-security', 'showdar-ops']);
   
-  for (const skill of ['showdar-understand', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-requirements', 'showdar-quality', 'showdar-security', 'showdar-ops']) {
+  for (const skill of ['showdar-understand', 'showdar-plan', 'showdar-design', 'showdar-implement', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-requirements', 'showdar-quality', 'showdar-security', 'showdar-ops']) {
     fields[skill] = { field: skill, effective: skill, source: 'built-in', protected: true };
   }
   

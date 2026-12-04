@@ -49,7 +49,7 @@ showdar doctor
 
 Use `showdar add brainstorm` or `/showdar-brainstorm`. The retired skill name is not a CLI alias. Existing v0.16.0 installs should update their profile; Showdar-managed legacy copies are migrated only when unchanged. Independent Skills CLI installs must be updated with that installer.
 
-Durable specs default to `docs/showdar/specs/<feature>.md` after full-spec approval, unless the project has an existing canonical convention. For longer work, `showdar-plan` may persist a plan in the repository's canonical plans location (default `docs/showdar/plans/<feature>.md`) with stable task IDs and a verification ledger. `showdar-build` resumes from that plan, but a checkbox is not proof and a plan is not Git or implementation authority.
+Durable specs default to `docs/showdar/specs/<feature>.md` after full-spec approval, unless the project has an existing canonical convention. For longer work, `showdar-plan` may persist a plan in the repository's canonical plans location (default `docs/showdar/plans/<feature>.md`) with stable task IDs and a verification ledger. `showdar-implement` resumes from that plan, but a checkbox is not proof and a plan is not Git or implementation authority.
 
 Native usage: `showdar add tdd --ai cursor`, then `/showdar-tdd` where supported. For automatic Build use, select a profile including TDD (developer/backend/qa/full) or add it explicitly.
 
@@ -57,7 +57,7 @@ Companions are native-discoverable and first-class installable skills, not prima
 
 ## Typical feature workflow
 
-For a feature with unresolved requirements, use `/showdar-brainstorm` to develop and approve a Decision Brief, then `/showdar-plan` and `/showdar-build`. Build uses `showdar-tdd` where installed and runnable: verify **RED → GREEN → REFACTOR**, record executed checks, and mark a plan task complete only after proof. `showdar-test` handles broader verification; `showdar-review` remains independent.
+For a feature with unresolved requirements, use `/showdar-brainstorm` to develop and approve a Decision Brief, then `/showdar-plan` and `/showdar-implement`. Build uses `showdar-tdd` where installed and runnable: verify **RED → GREEN → REFACTOR**, record executed checks, and mark a plan task complete only after proof. `showdar-test` handles broader verification; `showdar-review` remains independent.
 
 Plan uses executable vertical slices with dependencies, Consumes/Produces contracts, negative cases and proof. Build defaults to inline execution; subagents require actual host capability, budget and safe isolation, with inline/serialized fallback. Review returns independent **Spec Compliance** and **Code Quality** verdicts. Debug seeks a runnable symptom before claiming a cause; handoffs carry source/task revisions, actual checks and gaps.
 

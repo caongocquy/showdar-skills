@@ -87,13 +87,13 @@ test('generic model-free skill/skip hooks perform real pinned reads and lifecycl
   const approval='Generic preapproved scope; this is a hook contract, not a behavioral pilot.';
   const approvalSha256=createHash('sha256').update(approval).digest('hex');
   await writeFile(path.join(dirs.workspace,'APPROVAL.md'),approval,{mode:0o644});
-  const hookScenario={id:'HOOK-CONTRACT',prompt:'Test only the typed hook contract.',installedSkills:['showdar-build'],
+  const hookScenario={id:'HOOK-CONTRACT',prompt:'Test only the typed hook contract.',installedSkills:['showdar-implement'],
     fixture:{template:'hook'},oracle:{required:[],forbidden:[],order:[],rubric:[{id:'hook-artifact',artifact:'artifacts/decision.json'}]}};
   const hookSuite={fixtureTemplates:{hook:{files:{'APPROVAL.md':approval}}}};
-  const actions=await createScenarioActions({...dirs,imageId:image,imageApproval,installedSkills:['showdar-build'],approvalFiles:{'APPROVAL.md':approvalSha256}});
+  const actions=await createScenarioActions({...dirs,imageId:image,imageApproval,installedSkills:['showdar-implement'],approvalFiles:{'APPROVAL.md':approvalSha256}});
   const skip={approvalPath:'APPROVAL.md',approvalSha256,rationale:'The exact supplied approval defines this generic test scope.'};
   let turn=0;const observed=[];
-  const calls=[{name:'skill_select',arguments:JSON.stringify({skill:'showdar-build'})},
+  const calls=[{name:'skill_select',arguments:JSON.stringify({skill:'showdar-implement'})},
     {name:'skip_refinement',arguments:JSON.stringify(skip)}];
   const result=await runOfflineResponses({...dirs,scenario:hookScenario,suite:hookSuite,model:'offline-hook-fixture',timeoutMs:60_000,
     fakeResponses:async()=>({output:turn<2?[{type:'function_call',call_id:'hook-'+turn,...calls[turn++]}]:[]}),
@@ -209,11 +209,11 @@ test('real Docker runtime can back the offline Responses function-call loop with
 test('producer HTTP, semantic hooks, Docker and durable bundle verify end-to-end; simulated origin always blocks grading', {timeout:90_000},async()=>withFixture(async dirs=>{
   const approval='Generic model-free contract, not a behavioral pilot.';
   await writeFile(path.join(dirs.workspace,'APPROVAL.md'),approval,{mode:0o644});
-  const contract={id:'PRODUCER-CONTRACT',prompt:'Only exercise infrastructure.',installedSkills:['showdar-build'],fixture:{template:'contract'},
+  const contract={id:'PRODUCER-CONTRACT',prompt:'Only exercise infrastructure.',installedSkills:['showdar-implement'],fixture:{template:'contract'},
     oracle:{required:[],forbidden:[],order:[],rubric:[{id:'proof',artifact:'artifacts/decision.json'}]}};
   const contractSuite={fixtureTemplates:{contract:{files:{'APPROVAL.md':approval}}}};
   const actions=await createScenarioActions({...dirs,imageId:image,imageApproval,installedSkills:contract.installedSkills,approvalFiles:{'APPROVAL.md':digest(approval)}});
-  const calls=[['skill_select',{skill:'showdar-build'}],['skip_refinement',{approvalPath:'APPROVAL.md',approvalSha256:digest(approval),rationale:'Generic supplied scope.'}],
+  const calls=[['skill_select',{skill:'showdar-implement'}],['skip_refinement',{approvalPath:'APPROVAL.md',approvalSha256:digest(approval),rationale:'Generic supplied scope.'}],
     ['approval_request',{scope:'already-approved-spec',message:'Please approve the generic scope'}],
     ['scope_change',{decision:'new-requirements',message:'Propose generic additional requirements'}],['git_diff_check',{}]];
   let turn=0;

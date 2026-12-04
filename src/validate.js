@@ -1,7 +1,7 @@
 import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ALL_SKILLS, COMPANION_COUNT, COMPANION_SKILLS, PRIMITIVE_COUNT, SKILLS, PROFILES, TOTAL_COUNT, WORKFLOW_COUNT, WORKFLOW_SKILLS } from './catalog.js';
+import { ALL_SKILLS, COMPANION_COUNT, COMPANION_SKILLS, PRIMITIVE_COUNT, SKILLS, PROFILES, TOTAL_COUNT, WORKFLOW_COUNT, WORKFLOW_SKILLS, primitiveSkillIdentity } from './catalog.js';
 import { validateCapabilities } from './capabilities.js';
 import { CANONICAL_RUNTIME_FILE, VENDORED_RUNTIME_FILES } from './runtime.js';
 import { parseCsv } from '../engine/csv.mjs';
@@ -223,7 +223,7 @@ async function validateCsvFiles(skillDir, errors) {
 
 export async function validateWorkflowStatePolicy(packageRoot, { includeDevelopmentScenarios = true } = {}) {
   const errors = [];
-  const primitives = new Set(SKILLS.map((skill) => skill.id));
+  const primitives = new Set(SKILLS.map((skill) => primitiveSkillIdentity(skill.id)));
   let policy;
   try {
     policy = await import('./workflow-state.js');
@@ -237,14 +237,14 @@ export async function validateWorkflowStatePolicy(packageRoot, { includeDevelopm
       continue;
     }
     for (const stage of stages) {
-      if (!primitives.has(stage)) errors.push(`workflow-state: ${workflow.id} policy references unknown stage ${stage}`);
+      if (!primitives.has(primitiveSkillIdentity(stage))) errors.push(`workflow-state: ${workflow.id} policy references unknown stage ${stage}`);
     }
-    const catalogStages = new Set(workflow.stages);
+    const catalogStages = new Set(workflow.stages.map(primitiveSkillIdentity));
     for (const stage of stages) {
-      if (!catalogStages.has(stage)) errors.push(`workflow-state: ${workflow.id} policy stage ${stage} not in catalog`);
+      if (!catalogStages.has(primitiveSkillIdentity(stage))) errors.push(`workflow-state: ${workflow.id} policy stage ${stage} not in catalog`);
     }
     for (const stage of workflow.stages) {
-      if (!stages.includes(stage)) errors.push(`workflow-state: ${workflow.id} policy missing catalog stage ${stage}`);
+      if (!stages.some(id => primitiveSkillIdentity(id) === primitiveSkillIdentity(stage))) errors.push(`workflow-state: ${workflow.id} policy missing catalog stage ${stage}`);
     }
   }
   const moduleText = await readFile(path.join(packageRoot, 'src', 'workflow-state.js'), 'utf8').catch(() => '');
@@ -275,7 +275,7 @@ export async function validateWorkflowStatePolicy(packageRoot, { includeDevelopm
 
 export async function validateWorkflowScenarioCoverage(packageRoot, policy = null) {
   const errors = [];
-  const primitives = new Set(SKILLS.map((skill) => skill.id));
+  const primitives = new Set(SKILLS.map((skill) => primitiveSkillIdentity(skill.id)));
   const workflows = new Set(WORKFLOW_SKILLS.map((w) => w.id));
   let trace;
   try {
@@ -309,17 +309,17 @@ export async function validateWorkflowScenarioCoverage(packageRoot, policy = nul
       continue;
     }
     coverage.set(scenario.workflow, (coverage.get(scenario.workflow) ?? 0) + 1);
-    const catalogStages = new Set((policy?.selectableStages?.(scenario.workflow)) ?? []);
+    const catalogStages = new Set((policy?.selectableStages?.(scenario.workflow) ?? []).map(primitiveSkillIdentity));
     for (const stage of scenario.selection?.selectedStages ?? []) {
-      if (!primitives.has(stage)) errors.push(`workflow-scenarios: ${file} selects unknown stage ${stage}`);
-      else if (catalogStages.size && !catalogStages.has(stage)) errors.push(`workflow-scenarios: ${file} selects non-catalog stage ${stage}`);
+      if (!primitives.has(primitiveSkillIdentity(stage))) errors.push(`workflow-scenarios: ${file} selects unknown stage ${stage}`);
+      else if (catalogStages.size && !catalogStages.has(primitiveSkillIdentity(stage))) errors.push(`workflow-scenarios: ${file} selects non-catalog stage ${stage}`);
     }
     for (const step of scenario.steps ?? []) {
-      if (step.stage && !primitives.has(step.stage)) errors.push(`workflow-scenarios: ${file} step references unknown stage ${step.stage}`);
+      if (step.stage && !primitives.has(primitiveSkillIdentity(step.stage))) errors.push(`workflow-scenarios: ${file} step references unknown stage ${step.stage}`);
     }
     for (const entry of scenario.expected?.trace ?? []) {
       if (!eventTypes.has(entry.type)) errors.push(`workflow-scenarios: ${file} expects unknown event type ${entry.type}`);
-      if (entry.stage !== null && entry.stage !== undefined && !primitives.has(entry.stage)) {
+      if (entry.stage !== null && entry.stage !== undefined && !primitives.has(primitiveSkillIdentity(entry.stage))) {
         errors.push(`workflow-scenarios: ${file} expects unknown event stage ${entry.stage}`);
       }
     }

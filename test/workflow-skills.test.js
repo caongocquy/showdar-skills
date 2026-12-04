@@ -22,8 +22,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const EXPECTED_WORKFLOWS = ['showdar-feature', 'showdar-bugfix', 'showdar-release', 'showdar-incident'];
 
 const EXPECTED_STAGES = {
-  'showdar-feature': ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-test', 'showdar-review'],
-  'showdar-bugfix': ['showdar-understand', 'showdar-debug', 'showdar-build', 'showdar-test', 'showdar-review'],
+  'showdar-feature': ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-implement', 'showdar-test', 'showdar-review'],
+  'showdar-bugfix': ['showdar-understand', 'showdar-debug', 'showdar-implement', 'showdar-test', 'showdar-review'],
   'showdar-release': ['showdar-quality', 'showdar-security', 'showdar-ship', 'showdar-ops'],
   'showdar-incident': ['showdar-understand', 'showdar-debug', 'showdar-recover', 'showdar-test', 'showdar-ops'],
 };
@@ -53,9 +53,9 @@ test('workflow lookups distinguish primitives from workflows', () => {
     assert.equal(getSkill(id)?.kind, 'workflow');
     assert.equal(getPrimitive(id), null);
   }
-  assert.ok(!isWorkflowSkill('showdar-build'));
-  assert.equal(getWorkflow('showdar-build'), null);
-  assert.equal(getPrimitive('showdar-build')?.kind, 'primitive');
+  assert.ok(!isWorkflowSkill('showdar-implement'));
+  assert.equal(getWorkflow('showdar-implement'), null);
+  assert.equal(getPrimitive('showdar-implement')?.kind, 'primitive');
 });
 
 test('short workflow names normalize like primitives', () => {

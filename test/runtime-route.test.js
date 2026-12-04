@@ -8,19 +8,19 @@ import { spawnSync } from 'node:child_process';
 import { buildThinRoutePlan } from '../src/route-plan.js';
 import { routeRequest, projectLifecycle, formatRoute } from '../src/runtime-route.js';
 import { resolveIntentFromPrompt } from '../src/intent-resolver/index.js';
-import { initProject, initGlobal } from '../src/project.js';
+import { hashTree } from '../src/project.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'bin/showdar.js');
 const run = (cwd, args, input) => spawnSync(process.execPath, [cli, 'route', ...args], { cwd, input, encoding: 'utf8' });
 
 for (const [prompt, primary, advisor] of [
-  ['Implement the approved feature', 'showdar-build'],
+  ['Implement the approved feature', 'showdar-implement'],
   ['Investigate why the app crashes', 'showdar-debug'],
   ['Commit the task files', 'showdar-git'],
-  ['Implement the approved feature and add regression tests', 'showdar-build', 'showdar-test'],
-  ['Implement the approved feature and review the code', 'showdar-build', 'showdar-review'],
-  ['Implement the approved feature and perform a security review', 'showdar-build'],
+  ['Implement the approved feature and add regression tests', 'showdar-implement', 'showdar-test'],
+  ['Implement the approved feature and review the code', 'showdar-implement', 'showdar-review'],
+  ['Implement the approved feature and perform a security review', 'showdar-implement'],
 ]) test(`route canonical lifecycle: ${prompt}`, () => {
   const output = run(tmpdir(), ['--prompt', prompt, '--json']);
   assert.equal(output.status, 0, output.stderr);
@@ -44,7 +44,7 @@ for (const [prompt, domain] of [
   const data = JSON.parse(out.stdout).data;
   const canonical = resolveIntentFromPrompt(prompt);
   assert.ok(data.domain.matches.includes(domain));
-  assert.equal(data.lifecycle.primary, canonical.primary.skill);
+  assert.equal(data.lifecycle.primary, canonical.primary.skill === 'showdar-build' ? 'showdar-implement' : canonical.primary.skill);
   assert.deepEqual(data.intent, canonical.intent);
 });
 
@@ -55,7 +55,7 @@ test('availability observes managed native files; missing primary never substitu
     let out = JSON.parse(run(cwd, ['--prompt', prompt, '--json']).stdout);
     assert.equal(out.data.availability.managed, false);
     assert.equal(out.data.availability.missingLifecyclePrimary, null);
-    const ids = ['showdar-build', 'showdar-insurance-workflows'];
+    const ids = ['showdar-implement', 'showdar-insurance-workflows'];
     for (const id of ids) {
       await mkdir(path.join(cwd, '.agents/skills', id), { recursive: true });
       await writeFile(path.join(cwd, '.agents/skills', id, 'SKILL.md'), 'fixture');
@@ -91,7 +91,7 @@ test('stdin, multiline Unicode and shell metacharacters remain inert and determi
     assert.equal(outputs[1].stdout, outputs[2].stdout);
     assert.equal(outputs[0].stdout, run(cwd, ['--prompt', prompt, '--json']).stdout);
     await assert.rejects(readFile(path.join(cwd, 'sentinel')), { code: 'ENOENT' });
-    assert.match(run(cwd, ['--prompt', 'Implement feature']).stdout, /Lifecycle: showdar-build/);
+    assert.match(run(cwd, ['--prompt', 'Implement feature']).stdout, /Lifecycle: showdar-implement/);
     for (const args of [[], ['--stdin', '--prompt', 'x'], ['--prompt'], ['--wat']]) {
       const out = run(cwd, [...args, '--json'], '');
       assert.notEqual(out.status, 0);
@@ -125,7 +125,7 @@ test('availability checks recorded global satisfaction, missing advisors and wor
   const cwd = await mkdtemp(path.join(tmpdir(), 'route-global-'));
   const home = path.join(cwd, 'home');
   try {
-    const ids = ['showdar-build', 'showdar-feature'];
+    const ids = ['showdar-implement', 'showdar-feature'];
     for (const id of ids) {
       await mkdir(path.join(cwd, '.agents/skills', id), { recursive: true });
       await writeFile(path.join(cwd, '.agents/skills', id, 'SKILL.md'), 'fixture');
@@ -135,7 +135,8 @@ test('availability checks recorded global satisfaction, missing advisors and wor
     await writeFile(path.join(home, relative, 'SKILL.md'), 'fixture');
     await mkdir(path.join(home, '.showdar'));
     await writeFile(path.join(home, '.showdar/global.json'), JSON.stringify({ version: 2, skills: ['showdar-insurance-workflows'], files: [{ path: relative }] }));
-    await writeFile(path.join(cwd, '.showdar.json'), JSON.stringify({ version: 2, skills: [...ids, 'showdar-insurance-workflows'], files: ids.map(id => ({ path: `.agents/skills/${id}` })), satisfiedByGlobal: [{ skill: 'showdar-insurance-workflows', path: relative }] }));
+    const files = await Promise.all(ids.map(async id => { const pathInProject = `.agents/skills/${id}`; return { path: pathInProject, hash: await hashTree(path.join(cwd, pathInProject)) }; }));
+    await writeFile(path.join(cwd, '.showdar.json'), JSON.stringify({ version: 2, scope: 'project', ai: 'codex', skills: [...ids, 'showdar-insurance-workflows'], files, satisfiedByGlobal: [{ skill: 'showdar-insurance-workflows', path: relative }] }));
     const options = { prompt: 'Implement underwriting and add regression tests', cwd, home, packageRoot: root };
     let data = await routeRequest(options);
     assert.equal(data.availability.missingLifecyclePrimary, false);
@@ -152,19 +153,19 @@ test('availability discovers globally owned requested skills without cached proj
   const cwd = await mkdtemp(path.join(tmpdir(), 'route-global-discovery-'));
   const home = path.join(cwd, 'home');
   try {
-    const relative = '.agents/skills/showdar-build';
+    const relative = '.agents/skills/showdar-implement';
     await mkdir(path.join(home, relative), { recursive: true });
     await writeFile(path.join(home, relative, 'SKILL.md'), 'fixture');
     await mkdir(path.join(home, '.showdar'));
     await writeFile(path.join(home, '.showdar/global.json'), JSON.stringify({
-      version: 2,
-      skills: ['showdar-build'],
-      files: [{ path: relative }],
+      version: 2, scope: 'global',
+      skills: ['showdar-implement'],
+      files: [{ path: relative, hash: await hashTree(path.join(home, relative)) }],
     }));
     await writeFile(path.join(cwd, '.showdar.json'), JSON.stringify({
       version: 2,
       ai: 'codex',
-      skills: ['showdar-build'],
+      skills: ['showdar-implement'],
       files: [],
       satisfiedByGlobal: [],
     }));
@@ -172,12 +173,12 @@ test('availability discovers globally owned requested skills without cached proj
     const data = await routeRequest({
       prompt: 'Implement the approved feature', cwd, home, packageRoot: root,
     });
-    assert.deepEqual(data.availability.installed, ['showdar-build']);
+    assert.deepEqual(data.availability.installed, ['showdar-implement']);
     assert.equal(data.availability.missingLifecyclePrimary, false);
 
     await writeFile(path.join(home, '.showdar/global.json'), JSON.stringify({
       version: 2,
-      skills: ['showdar-build'],
+      skills: ['showdar-implement'],
       files: [],
     }));
     const unowned = await routeRequest({
@@ -193,28 +194,27 @@ for (const scope of ['project', 'global']) {
     const cwd = await mkdtemp(path.join(tmpdir(), 'route-implementation-alias-'));
     const home = path.join(cwd, 'home');
     const options = { prompt: 'Implement the approved feature', cwd, home, packageRoot: root };
-    const config = { projectRoot: cwd, homeRoot: home, packageRoot: root, ai: 'codex', profile: 'minimal', skillIds: ['showdar-build'] };
     const projectManifestPath = path.join(cwd, '.showdar.json');
     const owner = scope === 'global' ? home : cwd;
     const ownerManifestPath = scope === 'global' ? path.join(home, '.showdar/global.json') : projectManifestPath;
     const relative = '.agents/skills/showdar-build';
     try {
-      if (scope === 'global') await initGlobal(config);
-      await initProject(config);
-      const project = JSON.parse(await readFile(projectManifestPath, 'utf8'));
-      // Simulate the future logical ID with a legacy physical asset and original ownership evidence.
-      project.skills = ['showdar-implement'];
-      await writeFile(projectManifestPath, JSON.stringify(project));
-      const manifest = JSON.parse(await readFile(ownerManifestPath, 'utf8'));
-      const owned = manifest.files.find((entry) => entry.path === relative);
-      assert.ok(owned?.hash);
+      // Create an old, correctly receipted native asset without using the new installer.
       const asset = path.join(owner, relative, 'SKILL.md');
-      const original = await readFile(asset, 'utf8');
+      const original = '---\nname: showdar-build\n---\nLegacy implementation skill\n';
+      await mkdir(path.dirname(asset), { recursive: true });
+      await writeFile(asset, original);
+      await mkdir(path.dirname(ownerManifestPath), { recursive: true });
+      const owned = { path: relative, hash: await hashTree(path.dirname(asset)) };
+      const project = { version: 2, scope: 'project', ai: 'codex', targets: ['codex'], skills: ['showdar-implement'], files: [] };
+      await writeFile(projectManifestPath, JSON.stringify(project));
+      const manifest = { ...project, scope, skills: scope === 'global' ? ['showdar-build'] : project.skills, files: [owned] };
+      await writeFile(ownerManifestPath, JSON.stringify(manifest));
 
       async function assertAvailable(expected) {
         const data = await routeRequest(options);
-        assert.equal(data.lifecycle.primary, 'showdar-build');
-        assert.deepEqual(data.availability.installed, expected ? ['showdar-build'] : []);
+        assert.equal(data.lifecycle.primary, 'showdar-implement');
+        assert.deepEqual(data.availability.installed, expected ? ['showdar-implement'] : []);
         assert.equal(data.availability.missingLifecyclePrimary, !expected);
         assert.equal(data.availability.legacyImplementation, expected ? 'showdar-build' : undefined);
       }
@@ -222,7 +222,7 @@ for (const scope of ['project', 'global']) {
       const response = spawnSync(process.execPath, [cli, 'route', '--prompt', options.prompt, '--json'],
         { cwd, env: { ...process.env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
       assert.equal(response.status, 0, response.stderr);
-      assert.deepEqual(JSON.parse(response.stdout).data.availability.installed, ['showdar-build']);
+      assert.deepEqual(JSON.parse(response.stdout).data.availability.installed, ['showdar-implement']);
 
       await writeFile(asset, original + '\nmodified\n');
       await assertAvailable(false);
@@ -269,4 +269,40 @@ test('human route output names the legacy loader only for a verified canonical i
   ]) {
     assert.doesNotMatch(formatRoute(changed), /Load the installed implementation skill/);
   }
+});
+
+test('a legacy project selection can load its globally replaced canonical implementation', async () => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'route-global-replaced-'));
+  const home = path.join(cwd, 'home');
+  const asset = '.agents/skills/showdar-implement';
+  const manifestPath = path.join(home, '.showdar/global.json');
+  const options = { prompt: 'Implement the approved feature', cwd, home, packageRoot: root };
+  try {
+    await mkdir(path.join(home, asset), { recursive: true });
+    await writeFile(path.join(home, asset, 'SKILL.md'), '---\nname: showdar-implement\n---\n');
+    await mkdir(path.dirname(manifestPath));
+    await writeFile(manifestPath, JSON.stringify({
+      version: 2, scope: 'global', skills: ['showdar-implement'], files: [{ path: asset, hash: await hashTree(path.join(home, asset)) }],
+    }));
+    await writeFile(path.join(cwd, '.showdar.json'), JSON.stringify({
+      version: 2, ai: 'codex', skills: ['showdar-build'], files: [], satisfiedByGlobal: [
+        { skill: 'showdar-build', target: 'codex', path: '.agents/skills/showdar-build' },
+      ],
+    }));
+    const replaced = await routeRequest(options);
+    assert.deepEqual(replaced.availability.installed, ['showdar-implement']);
+    assert.equal(replaced.availability.missingLifecyclePrimary, false);
+    assert.equal(replaced.availability.legacyImplementation, undefined);
+    await writeFile(path.join(home, asset, 'SKILL.md'), 'changed since the global install');
+    const modified = await routeRequest(options);
+    assert.deepEqual(modified.availability.installed, []);
+    assert.equal(modified.availability.missingLifecyclePrimary, true);
+
+    await writeFile(path.join(cwd, '.showdar.json'), JSON.stringify({
+      version: 2, scope: 'project', ai: 'codex', skills: ['showdar-implement'], files: [],
+      satisfiedByGlobal: [{ skill: 'showdar-implement', target: 'codex', path: asset }],
+    }));
+    const exactButModified = await routeRequest(options);
+    assert.equal(exactButModified.availability.missingLifecyclePrimary, true);
+  } finally { await rm(cwd, { recursive: true, force: true }); }
 });

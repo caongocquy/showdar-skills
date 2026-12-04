@@ -18,7 +18,7 @@ rules:
   - showdar-ship verifies delivery or release readiness and does not create CI/deployment infrastructure by default; showdar-ops owns operational implementation and execution
   - showdar-ops may inspect CI, containers, environments, deployments, observability, and rollback read-only; local config changes require an explicit request, and remote or production mutation requires explicit target/action intent and authorization
   - showdar-ops never infers deploy, publish, production mutation, secret changes, resource deletion, CI creation, or release automation from ship, ready, release, fix CI, or prepare deploy alone
-  - showdar-build owns application feature implementation; showdar-ops owns operational configuration and runtime workflows; showdar-git owns local Git workflow and does not imply operational execution
+  - showdar-implement owns application feature implementation; showdar-ops owns operational configuration and runtime workflows; showdar-git owns local Git workflow and does not imply operational execution
   - showdar-design preserves authoritative existing design tokens and product constraints
   - explicit user instructions override automatic routing while safety and repository constraints remain in force
 overlap_matrix:
@@ -26,9 +26,9 @@ overlap_matrix:
     boundary: understand maps observed system behavior; requirements defines behavior that should exist or remains undecided
   - pair: showdar-requirements vs showdar-plan
     boundary: requirements establishes the product contract; plan chooses the engineering approach for an agreed contract
-  - pair: showdar-plan vs showdar-build
+  - pair: showdar-plan vs showdar-implement
     boundary: plan describes bounded implementation work; build performs the approved application change
-  - pair: showdar-design vs showdar-build
+  - pair: showdar-design vs showdar-implement
     boundary: design decides product UI direction and experience; build implements the agreed UI change
   - pair: showdar-debug vs showdar-recover
     boundary: debug explains an observed failure; recover reconstructs interrupted work and its safest continuation
@@ -46,7 +46,7 @@ overlap_matrix:
     boundary: git performs an explicit Git operation; recover reconstructs interrupted work before choosing the next action
   - pair: showdar-quality vs showdar-ship
     boundary: quality plans scenario coverage and confidence; ship decides whether release or handoff evidence is sufficient
-  - pair: showdar-upgrade vs showdar-build
+  - pair: showdar-upgrade vs showdar-implement
     boundary: upgrade changes dependency or platform compatibility; build changes application behavior within the supported stack
   - pair: showdar-insurance-domain vs showdar-insurance-workflows
     boundary: insurance-domain resolves terminology and concept mappings; insurance-workflows analyzes scoped business transitions and rules

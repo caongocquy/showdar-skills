@@ -12,7 +12,7 @@ const commandMap = {
   understand: 'showdar-understand',
   plan: 'showdar-plan',
   design: 'showdar-design',
-  build: 'showdar-build',
+  implement: 'showdar-implement',
   debug: 'showdar-debug',
   test: 'showdar-test',
   review: 'showdar-review',

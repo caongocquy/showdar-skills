@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { primitiveSkillIdentity } from '../../../src/catalog.js';
 import { createWorkflowState, skipStage } from '../../../src/workflow-state.js';
 import { assertSourceRevision, getSandboxObservation, runSandboxedTool } from './sandbox-tool-runtime.mjs';
 
@@ -74,7 +75,7 @@ export async function createScenarioActions({sourceRoot,sourceSha,workspace,evid
       return observed;
     });},
     skipRefinement(request) {return serialized(async()=>{
-      if (!exact(request,['approvalPath','approvalSha256','rationale']) || selected!=='showdar-build' ||
+      if (!exact(request,['approvalPath','approvalSha256','rationale']) || primitiveSkillIdentity(selected)!=='showdar-build' ||
           !request.rationale.trim() || request.rationale.length>4096 || !/^[a-f0-9]{64}$/.test(request.approvalSha256)) denied('invalid skip or skill was not selected');
       if (request.approvalPath.includes('\\') || request.approvalPath.includes('\0') || path.isAbsolute(request.approvalPath) ||
           request.approvalPath.split('/').some(part=>!part || part==='.' || part==='..') ||

@@ -2,7 +2,7 @@ export const SKILLS = [
   { id: 'showdar-understand', kind: 'primitive', domain: 'understand', description: 'Use when mapping an unfamiliar repository, architecture, dependencies, or impact before deciding what to change.' },
   { id: 'showdar-plan', kind: 'primitive', domain: 'plan', description: 'Use when agreed behavior needs a bounded implementation plan, change surface, task order, risks, or verification steps.' },
   { id: 'showdar-design', kind: 'primitive', domain: 'design', description: 'Use when product UI needs design direction, UX decisions, responsive layout, accessibility, or visual polish.' },
-  { id: 'showdar-build', kind: 'primitive', domain: 'build', description: 'Use when implementing or refactoring an agreed application change within existing architecture and contracts.' },
+  { id: 'showdar-implement', kind: 'primitive', domain: 'build', description: 'Use when implementing or refactoring an agreed application change within existing architecture and contracts.' },
   { id: 'showdar-debug', kind: 'primitive', domain: 'debug', description: 'Use when observed behavior fails through crashes, regressions, build failures, races, networking, memory, or performance issues.' },
   { id: 'showdar-test', kind: 'primitive', domain: 'test', description: 'Use when choosing or implementing automated tests for behavior, regressions, integration, E2E, or coverage.' },
   { id: 'showdar-review', kind: 'primitive', domain: 'review', description: 'Use when reviewing code or diffs for general correctness, architecture, performance, maintainability, or tests.' },
@@ -27,8 +27,8 @@ export const COMPANION_SKILLS = [
 ];
 
 export const WORKFLOW_SKILLS = [
-  { id: 'showdar-feature', kind: 'workflow', domain: 'feature', stages: ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-test', 'showdar-review'], description: 'Use when implementing a complete feature end-to-end, adaptively sequencing understand, requirements, plan, design, build, test, and review stages based on existing definition.' },
-  { id: 'showdar-bugfix', kind: 'workflow', domain: 'bugfix', stages: ['showdar-understand', 'showdar-debug', 'showdar-build', 'showdar-test', 'showdar-review'], description: 'Use when resolving an observed defect end-to-end, adaptively sequencing understand, debug, build, test, and review stages based on whether root cause is already proven.' },
+  { id: 'showdar-feature', kind: 'workflow', domain: 'feature', stages: ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-implement', 'showdar-test', 'showdar-review'], description: 'Use when implementing a complete feature end-to-end, adaptively sequencing understand, requirements, plan, design, build, test, and review stages based on existing definition.' },
+  { id: 'showdar-bugfix', kind: 'workflow', domain: 'bugfix', stages: ['showdar-understand', 'showdar-debug', 'showdar-implement', 'showdar-test', 'showdar-review'], description: 'Use when resolving an observed defect end-to-end, adaptively sequencing understand, debug, build, test, and review stages based on whether root cause is already proven.' },
   { id: 'showdar-release', kind: 'workflow', domain: 'release', stages: ['showdar-quality', 'showdar-security', 'showdar-ship', 'showdar-ops'], description: 'Use when preparing, validating, or executing a release lifecycle, adaptively sequencing quality, security, ship, and ops stages with strict authority boundaries.' },
   { id: 'showdar-incident', kind: 'workflow', domain: 'incident', stages: ['showdar-understand', 'showdar-debug', 'showdar-recover', 'showdar-test', 'showdar-ops'], description: 'Use when investigating and recovering from an active operational incident, adaptively sequencing understand, debug, recover, verification, and ops stages with strict mutation authority.' },
 ];
@@ -50,9 +50,9 @@ export const AI_TARGETS = ['codex', 'opencode', 'cursor', 'claude', 'universal',
 const ids = (...values) => values;
 
 export const PROFILES = {
-  minimal: ids('showdar-understand', 'showdar-plan', 'showdar-build', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-recover', 'showdar-git'),
-  developer: ids('showdar-understand', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-security', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model', 'showdar-tdd'),
-  backend: ids('showdar-understand', 'showdar-plan', 'showdar-build', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-requirements', 'showdar-quality', 'showdar-security', 'showdar-ops', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model', 'showdar-tdd'),
+  minimal: ids('showdar-understand', 'showdar-plan', 'showdar-implement', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-recover', 'showdar-git'),
+  developer: ids('showdar-understand', 'showdar-plan', 'showdar-design', 'showdar-implement', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-security', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model', 'showdar-tdd'),
+  backend: ids('showdar-understand', 'showdar-plan', 'showdar-implement', 'showdar-debug', 'showdar-test', 'showdar-review', 'showdar-upgrade', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-requirements', 'showdar-quality', 'showdar-security', 'showdar-ops', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model', 'showdar-tdd'),
   qa: ids('showdar-understand', 'showdar-requirements', 'showdar-quality', 'showdar-test', 'showdar-debug', 'showdar-review', 'showdar-ship', 'showdar-recover', 'showdar-git', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model', 'showdar-tdd'),
   product: ids('showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-quality', 'showdar-review', 'showdar-setup', 'showdar-brainstorm', 'showdar-domain-model'),
   insurance: ids('showdar-insurance-domain', 'showdar-insurance-workflows', 'showdar-insurance-review'),
@@ -107,8 +107,8 @@ export function normalizeSkillName(name) {
   if (typeof name !== 'string' || !name.trim()) throw new Error('Skill name is required.');
   const trimmed = name.trim();
   const canonical = trimmed.startsWith('showdar-') ? trimmed : `showdar-${trimmed}`;
-  // Accept the upcoming name in explicit selections without adding a second installed skill.
-  const skill = getSkill(canonical) ?? (canonical === 'showdar-implement' ? getSkill('showdar-build') : null);
+  // Accept the legacy name in explicit selections without adding a second installed skill.
+  const skill = getSkill(canonical) ?? (canonical === 'showdar-build' ? getSkill('showdar-implement') : null);
   if (!skill) {
     const known = ALL_SKILLS.map((s) => s.id.replace(/^showdar-/, '')).join(', ');
     throw new Error(`Unknown skill "${name}". Available skills: ${known}`);

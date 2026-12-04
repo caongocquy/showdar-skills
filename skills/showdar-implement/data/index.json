@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "skill": "showdar-build",
+  "skill": "showdar-implement",
   "datasets": [
     {
       "file": "data/change-smells.csv",

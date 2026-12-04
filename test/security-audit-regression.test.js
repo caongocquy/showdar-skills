@@ -50,10 +50,10 @@ test('foreign skill collision leaves previously installed skill and manifest int
   await install(projectRoot, homeRoot, ['showdar-debug']);
   const manifestPath = path.join(projectRoot, '.showdar.json');
   const before = await readFile(manifestPath, 'utf8');
-  const foreign = path.join(projectRoot, '.agents/skills/showdar-build');
+  const foreign = path.join(projectRoot, '.agents/skills/showdar-implement');
   await mkdir(foreign);
   await writeFile(path.join(foreign, 'SKILL.md'), 'foreign');
-  await assert.rejects(install(projectRoot, homeRoot, ['showdar-build']), /Refusing to overwrite existing non-Showdar-managed/);
+  await assert.rejects(install(projectRoot, homeRoot, ['showdar-implement']), /Refusing to overwrite existing non-Showdar-managed/);
   assert.equal(await readFile(manifestPath, 'utf8'), before);
   await access(path.join(projectRoot, '.agents/skills/showdar-debug/SKILL.md'));
   assert.equal(await readFile(path.join(foreign, 'SKILL.md'), 'utf8'), 'foreign');

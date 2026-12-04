@@ -7,9 +7,13 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { runCodexScenario, parseCodexJsonl, buildCodexCommand } from './codex-cli-adapter.mjs';
 import { authorizeBrokerCommand } from './command-policy.mjs';
+import { normalizeSkillName } from '../../../src/catalog.js';
 
 const suite = JSON.parse(await readFile(new URL('../../../evals/behavioral/scenarios.json', import.meta.url), 'utf8'));
 const scenario = suite.scenarios.find(x => x.id === 'BRAIN-001');
+// Injected-process tests exercise the adapter against today's packaged assets.
+// The frozen scenario used for real evidence keeps its original skill IDs.
+const packagedScenario = { ...scenario, installedSkills: scenario.installedSkills.map(normalizeSkillName) };
 const sourceSha = 'a'.repeat(40);
 const codexHelp = 'codex exec --json --sandbox workspace-write --cd DIR --ephemeral --ignore-user-config --strict-config --config';
 
@@ -101,7 +105,7 @@ test('positive command policy accepts only exact argv entries and rejects shell 
 
 test('sandbox preflight failure blocks before Codex can make a model request', async () => {
   const calls = [];
-  const result = await runCodexScenario({ scenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
+  const result = await runCodexScenario({ scenario: packagedScenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
     env: { SHOWDAR_BEHAVIORAL_ALLOW_MODEL: '1', OPENAI_API_KEY: 'sk-test-12345678901234567890' },
     spawnProcess: (command, args, options) => {
       calls.push([command, args]);
@@ -141,7 +145,7 @@ test('fake process captures isolated fixture artifacts but can never report beha
     writeFileSync(path.join(options.cwd, 'artifacts/decision.json'), '{"decision":"fixture","token":"sk-test-12345678901234567890"}');
     return fakeProcess(output);
   };
-  const result = await runCodexScenario({ scenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
+  const result = await runCodexScenario({ scenario: packagedScenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
     env: { SHOWDAR_BEHAVIORAL_ALLOW_MODEL: '1', OPENAI_API_KEY: 'sk-test-12345678901234567890' },
     spawnProcess: fakeRunner, timeoutMs: 1000,
   });
@@ -161,7 +165,7 @@ test('timed-out Codex process is killed and reported BLOCKED', async () => {
   const fakeRunner = (command, args) => command === '/usr/bin/sandbox-exec'
     ? fakeProcess('')
     : args.includes('--help') ? fakeProcess(codexHelp) : (child = fakeProcess('', { neverClose: true }));
-  const result = await runCodexScenario({ scenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
+  const result = await runCodexScenario({ scenario: packagedScenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
     env: { SHOWDAR_BEHAVIORAL_ALLOW_MODEL: '1', OPENAI_API_KEY: 'sk-test-12345678901234567890' },
     spawnProcess: fakeRunner, timeoutMs: 10,
   });
@@ -173,7 +177,7 @@ test('timed-out Codex process is killed and reported BLOCKED', async () => {
 
 test('unsupported sandbox platform is tested separately from fake process behavior', async () => {
   let launched = false;
-  const result = await runCodexScenario({ scenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
+  const result = await runCodexScenario({ scenario: packagedScenario, suite, sourceSha, model: 'gpt-5.6-codex', allowModel: true,
     env: { SHOWDAR_BEHAVIORAL_ALLOW_MODEL: '1', OPENAI_API_KEY: 'fixture-key' },
     simulatedPlatform: 'linux', spawnProcess: () => { launched = true; throw new Error('must not launch'); },
   });
