@@ -1,9 +1,9 @@
 ---
-name: showdar-build
+name: showdar-implement
 description: Use when implementing or refactoring an agreed application change within existing architecture and contracts.
 ---
 
-# Showdar Build
+# Showdar Implement
 
 ## Mandatory Git preflight for task-owned writes
 

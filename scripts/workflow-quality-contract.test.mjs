@@ -29,8 +29,8 @@ test('TASK-004: planning defines executable vertical slices and compatible depen
 });
 
 test('TASK-005: build orders proof around implementation and bounds actual executor choices', async () => {
-  const main = await doc('showdar-build');
-  const playbook = await doc('showdar-build', 'references/plan-execution.md');
+  const main = await doc('showdar-implement');
+  const playbook = await doc('showdar-implement', 'references/plan-execution.md');
   requires(main + playbook, [/inline-first/i, /capabilit/i, /serialize/i, /shared.*(?:files|resources)/i,
     /never.*(?:pretend|claim).*subagent/i, /two.*fix attempts/i, /Consumes.*Produces/i]);
   const loop = playbook.split('## Per-task loop')[1]?.split('\n## ')[0] ?? '';
@@ -85,7 +85,7 @@ test('TASK-010: workflow consumers preserve scoped receipts and block missing pr
     /missing.*companion/i, /schema/i, /BLOCKED/, /NOT_RUN/]);
 });
 
-const changedSkills = ['showdar-requirements', 'showdar-plan', 'showdar-build', 'showdar-review', 'showdar-tdd',
+const changedSkills = ['showdar-requirements', 'showdar-plan', 'showdar-implement', 'showdar-review', 'showdar-tdd',
   'showdar-debug', 'showdar-brainstorm', 'showdar-feature', 'showdar-bugfix', 'showdar-recover', 'showdar-test'];
 
 test('new lazy references are installed byte-for-byte without creating project specs/plans', async () => {
@@ -114,9 +114,9 @@ test('quality upgrade retains catalog, candidate stages and local-write guard bo
   assert.equal(SKILLS.length + COMPANION_SKILLS.length + WORKFLOW_SKILLS.length, 26);
   assert.equal(WORKFLOW_SKILLS.length, 4);
   assert.deepEqual(WORKFLOW_SKILLS.find(w => w.id === 'showdar-feature').stages,
-    ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-build', 'showdar-test', 'showdar-review']);
+    ['showdar-understand', 'showdar-requirements', 'showdar-plan', 'showdar-design', 'showdar-implement', 'showdar-test', 'showdar-review']);
   assert.deepEqual(WORKFLOW_SKILLS.find(w => w.id === 'showdar-bugfix').stages,
-    ['showdar-understand', 'showdar-debug', 'showdar-build', 'showdar-test', 'showdar-review']);
+    ['showdar-understand', 'showdar-debug', 'showdar-implement', 'showdar-test', 'showdar-review']);
   for (const id of changedSkills.filter(id => id !== 'showdar-review')) {
     requires(await doc(id), [/showdar guard/, /local-write/, /allowed=true/, /approval|approved|authority|authorized/i]);
   }
@@ -178,7 +178,7 @@ const q02Cases = [
     id: 'Q02-05', scenario: 'User answers DEC-1 only; DEC-2 and whole Brief@r5 are still unapproved',
     contracts: [['showdar-brainstorm', 'references/questioning.md',
       [/partial.*(?:answer|approval).*whole.*(?:Brief|revision)/i, /stop implementation.*(?:behavior|permissions).*architecture.*data integrity/i]],
-      ['showdar-feature', 'SKILL.md', [/whole.*proposed spec revision.*showdar-build/i]]],
+      ['showdar-feature', 'SKILL.md', [/whole.*proposed spec revision.*showdar-implement/i]]],
   },
   {
     id: 'Q02-06', scenario: 'TICKET-41@v3 conflicts with SPEC@r2; a passing receipt only covers SPEC@r1',
@@ -228,17 +228,17 @@ const q03Cases = [
     contracts: [['showdar-requirements', 'references/analysis-guide.md', '## Requirement disposition',
       [/every material requirement/i, /existing plan.*no task.*gap/i, /before planning.*needs planning/i]]] },
   { id: 'Q03-02', scenario: 'TASK-4 is checked but no observed proof matches its acceptance',
-    contracts: [['showdar-build', 'references/plan-execution.md', '## Proof applicability',
+    contracts: [['showdar-implement', 'references/plan-execution.md', '## Proof applicability',
       [/checked.*task.*missing.*proof.*implemented-unverified/i, /checkbox.*old PASS.*document hash.*agent assertion/i]]] },
   { id: 'Q03-03', scenario: 'REQ-7 AC-7b DEC-2 TASK-4 TEST-9 and an observed receipt form a qualified chain',
     contracts: [['showdar-feature', 'references/task-handoff.md', '## Traceability handoff',
       [/Requirement.*Approved Decision.*Task.*Test.*Evidence/, /invariant.*command.*result.*source.*revision/i,
         /decision.*none.*no material decision/i]]] },
   { id: 'Q03-04', scenario: 'A post-test implementation change affects the receipt invariant',
-    contracts: [['showdar-build', 'references/plan-execution.md', '## Proof applicability',
+    contracts: [['showdar-implement', 'references/plan-execution.md', '## Proof applicability',
       [/implementation.*after.*receipt.*revalid/i, /historical.*receipt/i]]] },
   { id: 'Q03-05', scenario: 'An unrelated source change does not affect a mapped proof boundary',
-    contracts: [['showdar-build', 'references/plan-execution.md', '## Proof applicability',
+    contracts: [['showdar-implement', 'references/plan-execution.md', '## Proof applicability',
       [/unrelated.*change.*preserve.*applicable/i, /dependency.*(?:mapping|evidence)/i,
         /unknown.*impact.*unqualified/i]],
       ['showdar-recover', 'SKILL.md', '## Decision points',
@@ -273,7 +273,7 @@ const q03Cases = [
     contracts: [['showdar-test', 'references/regression.md', '## Traceable verification receipts',
       [/test expectations.*chang.*revalid/i, /expectation.*revision/i]]] },
   { id: 'Q03-14', scenario: 'A producer contract changes and only its consumers need proof rerun',
-    contracts: [['showdar-build', 'references/plan-execution.md', '## Proof applicability',
+    contracts: [['showdar-implement', 'references/plan-execution.md', '## Proof applicability',
       [/dependency contract.*consumer.*revalid/i, /Consumes.*Produces/]]] },
   { id: 'Q03-15', scenario: 'An old PASS has unknown executor or source provenance',
     contracts: [['showdar-test', 'references/regression.md', '## Traceable verification receipts',

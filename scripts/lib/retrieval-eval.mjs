@@ -84,13 +84,23 @@ export async function loadEvalSuite(file) {
 }
 
 async function loadDataset(repoRoot, caseDef, cache) {
-  const indexPath = path.join(repoRoot, 'skills', caseDef.skill, 'data', 'index.json');
-  const index = JSON.parse(await readFile(indexPath, 'utf8'));
+  let skill = caseDef.skill;
+  const indexFile = (id) => path.join(repoRoot, 'skills', id, 'data', 'index.json');
+  let indexContent;
+  try {
+    indexContent = await readFile(indexFile(skill), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT' || skill !== 'showdar-build') throw error;
+    // Frozen retrieval cases keep their historic identifier; only locate the moved corpus.
+    skill = 'showdar-implement';
+    indexContent = await readFile(indexFile(skill), 'utf8');
+  }
+  const index = JSON.parse(indexContent);
   const dataset = index.datasets?.find((entry) => entry.file === caseDef.dataset);
   if (!dataset) throw new Error(`${caseDef.skill}: dataset ${caseDef.dataset} is not listed in data/index.json`);
   const key = `${caseDef.skill}:${dataset.file}`;
   if (!cache.has(key)) {
-    const file = path.join(repoRoot, 'skills', caseDef.skill, dataset.file);
+    const file = path.join(repoRoot, 'skills', skill, dataset.file);
     cache.set(key, {
       rows: parseCsv(await readFile(file, 'utf8')),
       metadata: dataset,

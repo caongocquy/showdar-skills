@@ -26,7 +26,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 ## When not to use
 
 - Single primitive intent stays primitive: "why does this crash" is `showdar-debug` unless the user asks to fix it end-to-end.
-- Investigation-only requests stay at `showdar-debug`; do not force `showdar-build`.
+- Investigation-only requests stay at `showdar-debug`; do not force `showdar-implement`.
 - Interrupted or broken work-state recovery is `showdar-recover`, not this workflow; use recover only for work-state semantics, not ordinary bugs.
 - Once this workflow is active, do not spawn another parent workflow unless the request contains a genuinely separate workflow task.
 - This workflow never recursively invokes itself.
@@ -36,13 +36,13 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - Observed failure and reproduction path, when available.
 - Current repository conventions and change surface are discoverable.
 - Authority comes from the existing Phase 6G engine; this workflow consumes authority results and never mints authority.
-- Candidate stages: `showdar-understand`, `showdar-debug`, `showdar-build`, `showdar-test`, `showdar-review`.
+- Candidate stages: `showdar-understand`, `showdar-debug`, `showdar-implement`, `showdar-test`, `showdar-review`.
 
 ## Non-negotiable rules
 
 - Symptom description alone is not mutation authority.
 - Do not treat a symptom as permission to edit; require root-cause evidence or explicit fix authorization.
-- Investigation-only requests do not proceed to `showdar-build`.
+- Investigation-only requests do not proceed to `showdar-implement`.
 - End-to-end fixes always include verification; never skip it to move faster.
 - Stop when required evidence is missing instead of guessing.
 
@@ -56,8 +56,8 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 
 ### Phase 1 — determine needed stages
 
-- Root cause unknown: `showdar-understand`, then `showdar-debug`, then `showdar-build`, then `showdar-test`, then `showdar-review`.
-- Root cause already proven: `showdar-understand`, then `showdar-build`, then `showdar-test`, then `showdar-review`.
+- Root cause unknown: `showdar-understand`, then `showdar-debug`, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
+- Root cause already proven: `showdar-understand`, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
 - Investigation only: `showdar-debug` alone, then report findings without mutation.
 
 ### Phase 2 — execute progressively
@@ -126,5 +126,5 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 **Checkout total regressed after discount change**
 
 - Evidence: failure observed, root cause unknown.
-- Selected: `showdar-understand`, then `showdar-debug` (isolated to discount ordering), then `showdar-build`, then `showdar-test`, then `showdar-review`.
+- Selected: `showdar-understand`, then `showdar-debug` (isolated to discount ordering), then `showdar-implement`, then `showdar-test`, then `showdar-review`.
 - Investigation-only variant would stop after `showdar-debug` with findings and no mutation.

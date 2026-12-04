@@ -74,7 +74,7 @@ test('guard is read-only and invalid mutation fails closed', () => {
 });
 
 test('all mutating skills and workflow entrypoints require the guard', () => {
-  for (const id of ['build','debug','test','upgrade','design','recover','plan','requirements','ops','feature','bugfix','release','incident','git']) {
+  for (const id of ['implement','debug','test','upgrade','design','recover','plan','requirements','ops','feature','bugfix','release','incident','git']) {
     const content = readFileSync(path.join(root, 'skills', 'showdar-' + id, 'SKILL.md'), 'utf8');
     assert.match(content, /showdar guard --mutation local-write --json/);
     assert.match(content, /before/i);

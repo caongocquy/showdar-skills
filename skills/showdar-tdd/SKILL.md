@@ -14,13 +14,13 @@ Before any test, source, config or documentation write, respect the repository's
 - Deliver a bounded behavior change with evidence-backed RED → GREEN → REFACTOR.
 - Use executable behavior tests to constrain production code rather than test internal structure.
 - Keep each iteration small, reversible and aligned with the approved spec or task plan.
-- Produce task-linked proof that `showdar-build` can use without claiming unverified completion.
+- Produce task-linked proof that `showdar-implement` can use without claiming unverified completion.
 - This is a portable companion skill; it does not introduce a new workflow-state stage.
 
 ## When to use
 
 - The user explicitly invokes `showdar-tdd` for an actionable, testable change.
-- `showdar-build` is implementing a bounded behavior task and a runnable test boundary exists.
+- `showdar-implement` is implementing a bounded behavior task and a runnable test boundary exists.
 - A regression with known root cause needs a test that fails before its fix.
 - A public contract, parser, business rule, state transition, or UI interaction needs demonstrable behavior proof.
 
@@ -84,7 +84,7 @@ Before any test, source, config or documentation write, respect the repository's
 
 ### Phase 5 — handoff the proof
 - Report the task ID, changed tests and production files, exact RED/GREEN/REFACTOR evidence, broadened checks and residual gaps.
-- Only when the required proof succeeded may `showdar-build` mark the corresponding plan task `[x]` and update its verification ledger under normal Git preflight.
+- Only when the required proof succeeded may `showdar-implement` mark the corresponding plan task `[x]` and update its verification ledger under normal Git preflight.
 - Leave a missing, failed or unverified test as `[ ]`; do not claim task completion.
 - Keep the separate `showdar-test` verification and `showdar-review` stages; TDD is not a substitute for them.
 
@@ -95,7 +95,7 @@ Before any test, source, config or documentation write, respect the repository's
 - Test scope spans infrastructure? Prefer the lowest effective integration level that still exercises the contract.
 - UI/native timing concerns? Use controllable event/clock boundaries rather than arbitrary sleeps.
 - Requirements or public compatibility changed during GREEN? Stop the affected task and request a revised approved decision.
-- Missing TDD companion elsewhere? `showdar-build` may follow this contract directly; never claim a companion ran when absent.
+- Missing TDD companion elsewhere? `showdar-implement` may follow this contract directly; never claim a companion ran when absent.
 
 ## Stack detection
 

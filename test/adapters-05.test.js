@@ -48,11 +48,11 @@ test('adapter table has one instruction surface per target, commands only for op
 });
 
 test('canonical renderers are deterministic and catalog-ordered', () => {
-  const a = renderShowdarInstruction(['showdar-test', 'showdar-debug', 'showdar-build']);
-  const b = renderShowdarInstruction(['showdar-build', 'showdar-debug', 'showdar-test']);
+  const a = renderShowdarInstruction(['showdar-test', 'showdar-debug', 'showdar-implement']);
+  const b = renderShowdarInstruction(['showdar-implement', 'showdar-debug', 'showdar-test']);
   assert.equal(a, b);
   const lines = a.trim().split('\n');
-  assert.ok(lines[0].includes('showdar-build'));
+  assert.ok(lines[0].includes('showdar-implement'));
   assert.ok(lines[1].includes('showdar-debug'));
   assert.ok(lines[2].includes('showdar-test'));
   assert.doesNotMatch(a, /\d{4}-\d{2}-\d{2}/);

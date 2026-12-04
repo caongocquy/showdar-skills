@@ -11,7 +11,7 @@ const EXPECTED_SKILLS = [
   'showdar-understand',
   'showdar-plan',
   'showdar-design',
-  'showdar-build',
+  'showdar-implement',
   'showdar-debug',
   'showdar-test',
   'showdar-review',
@@ -128,7 +128,7 @@ test('four portable companion skills are installable but excluded from lifecycle
 
 test('explicit build and implement names select the same shipped skill without a second catalog entry', () => {
   for (const input of ['build', 'showdar-build', 'implement', 'showdar-implement']) {
-    assert.equal(normalizeSkillName(input), 'showdar-build');
+    assert.equal(normalizeSkillName(input), 'showdar-implement');
   }
   assert.equal(ALL_SKILLS.filter(({ id }) => ['showdar-build', 'showdar-implement'].includes(id)).length, 1);
   assert.throws(() => normalizeSkillName('implementation'), /Unknown skill/);

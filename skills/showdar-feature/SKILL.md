@@ -35,7 +35,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - User outcome in their own words.
 - Current repository conventions and change surface are discoverable.
 - Authority comes from the existing Phase 6G engine; this workflow consumes authority results and never mints authority.
-- Candidate stages: `showdar-understand`, `showdar-requirements`, `showdar-plan`, `showdar-design`, `showdar-build`, `showdar-test`, `showdar-review`.
+- Candidate stages: `showdar-understand`, `showdar-requirements`, `showdar-plan`, `showdar-design`, `showdar-implement`, `showdar-test`, `showdar-review`.
 
 ## Non-negotiable rules
 
@@ -51,7 +51,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - If the request is sufficiently defined, skip refinement with a concrete evidence reason; never force an interview for a local, low-risk or already approved change.
 - If materially unclear and the optional `showdar-brainstorm` companion is installed, invoke it before implementation; ask one high-impact question at a time and produce a Decision Brief.
 - If the companion is missing, report it rather than claiming it ran; resolve blocking decisions with the user before continuing.
-- When refinement has been triggered, wait for explicit user approval of the *whole* proposed spec revision before entering `showdar-build`.
+- When refinement has been triggered, wait for explicit user approval of the *whole* proposed spec revision before entering `showdar-implement`.
 - Carry approved decisions, non-goals, acceptance notes, unresolved questions and evidence into requirements/plan/design without repeating already answered questions.
 - Use the existing canonical spec/ticket when present; persist a new `docs/showdar/specs/` document only for durable or complex handoff after approval.
 - If later repository evidence contradicts an approved decision, reopen only the affected decision and obtain revision-specific approval.
@@ -67,14 +67,14 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 
 ## Adaptive TDD companion
 
-- `showdar-tdd` is an optional companion for the `showdar-build` implementation loop, not a new candidate stage or workflow-state schema field.
+- `showdar-tdd` is an optional companion for the `showdar-implement` implementation loop, not a new candidate stage or workflow-state schema field.
 - For behavior changes with runnable tests, Build should hand the smallest task and acceptance criteria to TDD, retain RED/GREEN/REFACTOR receipts and follow with `showdar-test` and `showdar-review`.
 - If TDD cannot run, record why and use task-appropriate alternate proof. Do not skip verification or imply an unavailable companion was invoked.
 
 ## Resumable plan handoff
 
 - When the `showdar-plan` stage is selected, prefer the repository's canonical plan location for complex or cross-session work; bounded work may keep a short plan in chat.
-- Supply `showdar-build` with the approved spec reference, persisted plan path and revision (or explicit in-chat brief), stable task IDs, dependencies and required verification.
+- Supply `showdar-implement` with the approved spec reference, persisted plan path and revision (or explicit in-chat brief), stable task IDs, dependencies and required verification.
 - A saved task checkbox is neither an approval nor a workflow stage completion receipt; the receiving Build agent must revalidate current repo and evidence.
 - On session changes or interruptions use `showdar-recover` to reconcile plan tasks with actual source and tests before continuing.
 - Do not add new workflow-state schema fields or treat plan persistence as a substitute for serialized workflow checkpoints.
@@ -94,9 +94,9 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - Skip requirements if behavior is already sufficiently defined.
 - Skip plan for genuinely focused or local work.
 - Skip design when no meaningful architecture, UX, or interface decision exists.
-- Small well-defined change: understand, then `showdar-build`, then `showdar-test`, then `showdar-review`.
-- Undefined feature: understand, then `showdar-requirements`, then `showdar-plan`, then `showdar-build`, then `showdar-test`, then `showdar-review`.
-- Architecture or UI-sensitive feature: understand, then `showdar-requirements`, then `showdar-plan`, then `showdar-design`, then `showdar-build`, then `showdar-test`, then `showdar-review`.
+- Small well-defined change: understand, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
+- Undefined feature: understand, then `showdar-requirements`, then `showdar-plan`, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
+- Architecture or UI-sensitive feature: understand, then `showdar-requirements`, then `showdar-plan`, then `showdar-design`, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
 
 ### Phase 2 — execute progressively
 
@@ -164,6 +164,6 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 **Add workspace member search**
 
 - Evidence: behavior already defined in the ticket, local API plus UI change, no architecture trade-off.
-- Selected: `showdar-understand`, then `showdar-build`, then `showdar-test`, then `showdar-review`.
+- Selected: `showdar-understand`, then `showdar-implement`, then `showdar-test`, then `showdar-review`.
 - Skipped: requirements (defined), plan (local), design (no UX decision).
 - Verification: new search tests pass; review findings addressed.

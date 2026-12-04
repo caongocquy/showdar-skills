@@ -14,8 +14,8 @@ test('routing metadata defines capability boundaries for adjacent skills', async
   for (const pair of [
     'showdar-understand vs showdar-requirements',
     'showdar-requirements vs showdar-plan',
-    'showdar-plan vs showdar-build',
-    'showdar-design vs showdar-build',
+    'showdar-plan vs showdar-implement',
+    'showdar-design vs showdar-implement',
     'showdar-debug vs showdar-recover',
     'showdar-test vs showdar-quality',
     'showdar-review vs showdar-security',
@@ -24,7 +24,7 @@ test('routing metadata defines capability boundaries for adjacent skills', async
     'showdar-git vs showdar-ops',
     'showdar-git vs showdar-recover',
     'showdar-quality vs showdar-ship',
-    'showdar-upgrade vs showdar-build',
+    'showdar-upgrade vs showdar-implement',
   ]) assert.match(conflicts, new RegExp(`pair: ${pair.replaceAll('-', '\\-')}`));
 });
 

@@ -9,7 +9,7 @@ This guide describes the **portable skill instructions** shipped in Showdar Skil
 | Understand an unfamiliar change surface | `showdar-understand` | Evidence-backed dependencies and impact |
 | Explore unresolved product/architecture choices | `showdar-brainstorm` | Complete Decision Brief and explicit approval |
 | Convert agreed behavior to tasks | `showdar-plan` | Executable vertical slices, contracts, dependencies and proof |
-| Implement approved work | `showdar-build` | Capability-aware executor, scoped changes and actual proof |
+| Implement approved work | `showdar-implement` | Capability-aware executor, scoped changes and actual proof |
 | Drive a testable change test-first | `showdar-tdd` | Observed RED → GREEN → REFACTOR receipts |
 | Choose coverage or run broader independent checks | `showdar-test` | Test strategy and results |
 | Review correctness and risks | `showdar-review` | Independent Spec Compliance / Code Quality verdicts and findings |
@@ -55,7 +55,7 @@ Plan one observable outcome through the needed boundaries and its tests per vert
 
 Build is **inline-first**. Delegate only when actual host tools, available budget and isolated ownership support it. Parallel tasks must have verified dependencies and no conflicting files, interfaces, Git state, services, ports or generated output. Otherwise execute inline or serialize and state the limitation; an installed skill is not a subagent runtime. Owner checks delegated artifacts and proof independently.
 
-Execution order is Git preflight → RED → minimal implementation → GREEN → REFACTOR → reverify → ledger, with justified TDD exemptions. Failed/missing proof keeps the task unchecked. Stop after two unsuccessful fix attempts after the initial attempt and hand off evidence to Debug or the affected decision to Plan/Brainstorm. See [task decomposition](../skills/showdar-plan/references/task-decomposition.md) and [Build execution](../skills/showdar-build/references/plan-execution.md) for detailed tables.
+Execution order is Git preflight → RED → minimal implementation → GREEN → REFACTOR → reverify → ledger, with justified TDD exemptions. Failed/missing proof keeps the task unchecked. Stop after two unsuccessful fix attempts after the initial attempt and hand off evidence to Debug or the affected decision to Plan/Brainstorm. See [task decomposition](../skills/showdar-plan/references/task-decomposition.md) and [Build execution](../skills/showdar-implement/references/plan-execution.md) for detailed tables.
 
 ## TDD contract: RED → GREEN → REFACTOR
 
@@ -67,7 +67,7 @@ For one bounded testable behavior task:
 2. **GREEN** — implement the minimum correct behavior and rerun the same test; it must pass without weakening assertions or mocking away the tested contract.
 3. **REFACTOR** — improve naming/structure within agreed scope if valuable, then rerun the focused test and relevant adjacent checks; all required proof must remain green.
 
-When the skill is installed, `showdar-build` can use that cycle through `showdar-tdd`. When not installed, Build/Test may follow the same evidence-first guidance directly, **without claiming the TDD companion ran**. `showdar-test` owns testing strategy and wider regression/integration/E2E verification. `showdar-review` provides independent review after implementation.
+When the skill is installed, `showdar-implement` can use that cycle through `showdar-tdd`. When not installed, Build/Test may follow the same evidence-first guidance directly, **without claiming the TDD companion ran**. `showdar-test` owns testing strategy and wider regression/integration/E2E verification. `showdar-review` provides independent review after implementation.
 
 TDD is **not** mandatory for documentation-only updates, generated-only assets, or work lacking a reliable executable test boundary. State why the normal loop is inapplicable and name an honest alternative check; never manufacture RED/GREEN receipts.
 
