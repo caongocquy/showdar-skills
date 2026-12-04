@@ -187,3 +187,25 @@ test('extension catalog: built-in snapshot unchanged when no extensions', () => 
   assert.deepEqual(cat.workflows.map(w => w.id).sort(), WORKFLOW_SKILLS.map(w => w.id).sort());
   assert.deepEqual(Object.keys(cat.profiles).sort(), Object.keys(PROFILES).sort());
 });
+test('extension catalog: either implementation spelling selects metadata for the single shipped skill', () => {
+  const shipped = SKILLS.find(({ domain }) => domain === 'build').id;
+  for (const id of ['showdar-build', 'showdar-implement']) {
+    const projectOverrides = {
+      profiles: { 'team-custom': [id] },
+      skillDescriptions: { [id]: 'Team implementation description' },
+      skillDomains: { [id]: 'implementation' },
+    };
+    const before = JSON.stringify(projectOverrides);
+    const result = createExtensionCatalog({ projectOverrides });
+    assert.ok(result.ok, JSON.stringify(result.errors));
+    assert.deepEqual(resolveCatalogProfile(result.value, 'team-custom'), [id]);
+    const skill = getCatalogSkill(result.value, shipped);
+    assert.equal(skill.description, 'Team implementation description');
+    assert.equal(skill.domain, 'implementation');
+    assert.equal(JSON.stringify(projectOverrides), before);
+  }
+  const ambiguous = createExtensionCatalog({ projectOverrides: {
+    skillDescriptions: { 'showdar-build': 'Legacy', 'showdar-implement': 'Canonical' },
+  } });
+  assert.equal(ambiguous.ok, false);
+});

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { SKILLS, WORKFLOW_SKILLS, PROFILES } from './catalog.js';
+import { SKILLS, WORKFLOW_SKILLS, PROFILES, primitiveSkillIdentity } from './catalog.js';
 import { SKIP_POLICIES, SKIP_REASONS, FORBIDDEN_AUTHORITY_KEYS } from './workflow-state.js';
 import { validateSkillDirectory } from './validate.js';
 
@@ -13,9 +13,9 @@ const DOMAIN_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
 
-const PRIMITIVE_IDS = new Set(SKILLS.map((s) => s.id));
+const PRIMITIVE_IDS = new Set(SKILLS.map((s) => primitiveSkillIdentity(s.id)));
 const BUILTIN_WORKFLOW_IDS = new Set(WORKFLOW_SKILLS.map((w) => w.id));
-const BUILTIN_IDS = new Set([...PRIMITIVE_IDS, ...BUILTIN_WORKFLOW_IDS]);
+const BUILTIN_IDS = new Set([...SKILLS.map((s) => s.id), ...BUILTIN_WORKFLOW_IDS]);
 const BUILTIN_PROFILE_NAMES = new Set(Object.keys(PROFILES));
 
 function isRecord(value) {
@@ -94,9 +94,9 @@ export function validateCustomWorkflowDoc(doc, field = 'workflow') {
   if (!Array.isArray(doc.stages) || !doc.stages.length) {
     errors.push(`${field} stages must be a non-empty array`);
   } else {
-    if (new Set(doc.stages).size !== doc.stages.length) errors.push(`${field} stages contains duplicates`);
+    if (new Set(doc.stages.map(primitiveSkillIdentity)).size !== doc.stages.length) errors.push(`${field} stages contains duplicates`);
     for (const stage of doc.stages) {
-      if (!validateBuiltinSkillId(stage) || !PRIMITIVE_IDS.has(stage)) errors.push(`${field} stage must be a built-in primitive skill id: ${JSON.stringify(stage)}`);
+      if (!validateBuiltinSkillId(stage) || !PRIMITIVE_IDS.has(primitiveSkillIdentity(stage))) errors.push(`${field} stage must be a built-in primitive skill id: ${JSON.stringify(stage)}`);
     }
   }
   const stages = new Set(Array.isArray(doc.stages) ? doc.stages : []);
@@ -221,6 +221,13 @@ export function validatePackManifest(manifest) {
 export function validateProjectOverridesDoc(doc, { knownIds = new Set() } = {}) {
   const errors = [];
   if (!isRecord(doc)) return { ok: false, errors: ['project overrides must be an object'] };
+  const knownIdentities = new Set([...knownIds].map(primitiveSkillIdentity));
+  for (const field of ['skillDescriptions', 'skillDomains', 'guidance']) {
+    const values = doc[field];
+    if (isRecord(values) && Object.hasOwn(values, 'showdar-build') && Object.hasOwn(values, 'showdar-implement')) {
+      errors.push(`${field} contains both implementation skill spellings`);
+    }
+  }
   const known = new Set(['version', 'skillDescriptions', 'skillDomains', 'workflowPolicy', 'guidance', 'profiles']);
   for (const key of Object.keys(doc)) if (!known.has(key)) errors.push(`project overrides contains unknown key: ${key}`);
   if (doc.version !== undefined && doc.version !== 1) errors.push('project overrides version must be 1');
@@ -253,8 +260,11 @@ export function validateProjectOverridesDoc(doc, { knownIds = new Set() } = {}) 
       for (const key of Object.keys(policy)) if (!['stages', 'skipRules', 'requiredStages'].includes(key)) errors.push(`workflowPolicy[${id}] contains unknown key: ${key}`);
       if (policy.stages !== undefined) {
         if (!Array.isArray(policy.stages) || !policy.stages.length) errors.push(`workflowPolicy[${id}] stages must be a non-empty array`);
-        else for (const stage of policy.stages) {
-          if (!validateBuiltinSkillId(stage) || !PRIMITIVE_IDS.has(stage)) errors.push(`workflowPolicy[${id}] stage must be a built-in primitive id: ${JSON.stringify(stage)}`);
+        else {
+          if (new Set(policy.stages.map(primitiveSkillIdentity)).size !== policy.stages.length) errors.push(`workflowPolicy[${id}] stages contains duplicates`);
+          for (const stage of policy.stages) {
+            if (!validateBuiltinSkillId(stage) || !PRIMITIVE_IDS.has(primitiveSkillIdentity(stage))) errors.push(`workflowPolicy[${id}] stage must be a built-in primitive id: ${JSON.stringify(stage)}`);
+          }
         }
       }
       if (policy.requiredStages !== undefined && Array.isArray(policy.stages)) {
@@ -286,10 +296,11 @@ export function validateProjectOverridesDoc(doc, { knownIds = new Set() } = {}) 
       if (!/^[a-z][a-z0-9-]*$/.test(name)) errors.push(`project profile name invalid: ${name}`);
       if (BUILTIN_PROFILE_NAMES.has(name)) errors.push(`project profiles MUST NOT mutate built-in profile: ${name}`);
       if (!Array.isArray(members) || !members.length) { errors.push(`project profile ${name} must be a non-empty array`); continue; }
+      if (members.includes('showdar-build') && members.includes('showdar-implement')) errors.push(`project profile ${name} contains both implementation skill spellings`);
       for (const member of members) {
         if (typeof member !== 'string' || (!validateBuiltinSkillId(member) && !validatePackSkillId(member) && !validateCustomWorkflowId(member))) {
           errors.push(`project profile ${name} references unknown id: ${JSON.stringify(member)}`);
-        } else if (knownIds.size && validateBuiltinSkillId(member) && !knownIds.has(member)) {
+        } else if (knownIdentities.size && validateBuiltinSkillId(member) && !knownIdentities.has(primitiveSkillIdentity(member))) {
           errors.push(`project profile ${name} references unknown built-in id: ${member}`);
         }
       }
