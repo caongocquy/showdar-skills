@@ -40,6 +40,24 @@ jobs:
       - name: Verify whitespace
         run: git diff --check
 
+  package-smoke:
+    name: Package smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Smoke test the packaged CLI
+        run: npm run smoke
+
   sandbox-isolation:
     runs-on: ubuntu-22.04
     steps:
