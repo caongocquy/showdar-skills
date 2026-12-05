@@ -12,6 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Live execution remains disabled and fails closed because preventive command mediation is unsupported; OS sandbox/credential isolation must remain enforced. Imported traces now receive deterministic event analysis only and always remain behavioral BLOCKED; submitted provenance, artifact proofs and rubric PASS cannot establish trusted execution.
 - Behavioral baseline/after-change and final behavioral readiness remain BLOCKED: **18 NOT_RUN, 0 PASS**. No measurable agent-quality improvement, release, or live model run is claimed.
 
+## [0.19.0]
+
+### Changed
+
+- Renamed the canonical implementation skill to `showdar-implement`. OpenCode and Claude now receive the generated `commands/showdar/implement.md` command instead of `build.md`. CLI selections still accept `build` and `showdar-build` as aliases without installing a second skill.
+
+### Compatibility
+
+- Existing implementation installations keep their old native path until an explicit, reviewed Replace. Migrate a visible global installation first, then dependent projects. See [MIGRATION.md](MIGRATION.md) for the full selection and conflict-handling steps.
+- Replace protects modified and unowned implementation assets. Installed extension packs and standalone workflows are preserved, and historical checkpoint and receipt IDs retain their original spelling. Workflow and Git approval rules are unchanged.
+
 ## [0.18.1] - 2026-11-10
 
 ### Fixed
