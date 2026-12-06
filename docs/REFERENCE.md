@@ -102,6 +102,11 @@ advisors. It never exposes internal capabilities, frames or authority diagnostic
 It neither authorizes work nor creates a branch. It preserves canonical advisor
 semantics: a security-review phrase is not guaranteed to become a security advisor.
 
+A small set of direct Vietnamese request forms supports regression review and
+approved form fixes on the current branch, with or without diacritics. This is
+not general Vietnamese translation. It does not rewrite quoted, conditional, or
+compound instructions, and it never bypasses Git preflight or user approval.
+
 Domain discovery is a separate advisory overlay using the canonical
 `router/skill-map.yaml` inline trigger arrays and grouped domain catalog metadata.
 It uses deterministic Unicode phrase matching, not lifecycle scoring. Insurance

@@ -106,3 +106,20 @@ The fresh differential reports 18 primary changes. The earlier 20-change receipt
 Fetched origin/main and origin/feature/q01-skill-triggering both matched exact base 42092c2c472fa63a6cbaf0aec055e39d4ea03f9b; no rebase or history rewrite was needed. Scope inspection confirmed exactly the seven listed files, with no Q-02/Q-03 contract or protected TASK-002 path changes.
 
 Recommended follow-ups, not started here: Q-01B should isolate sentence/coordination/negation parsing and the inherited report-only mutation defect with independent authority cases; Q-01C should measure native skill/companion activation using authenticated real-agent evidence after those boundaries are reviewed.
+
+
+## AUD-01 semantic freeze cycle (2026-12-06)
+
+Approved for the bounded Vietnamese review/form-fix projection only. The previous
+Q01 pin `c52b97c882d30dc2b23341254db73642212b02f58fa0e0c86e5869f3dbddec8b`
+retains its historical meaning. The new active pin is
+`d279ba60315fb2796a1202d752499a73fbc594454dc0195e89779d7454c85fd2`.
+The covered source list adds just `src/intent-resolver/vietnamese-request.js`
+(32 → 33 files); the byte-hashing protocol and archived evidence are unchanged.
+
+Independent review found no blocking issues in the four-file behavior change.
+Differential comparison against main `16889d47` found no resolver output change
+across 453 existing cases in 12 corpora. CLI regressions cover accented,
+decomposed, and accentless input and conservative handling of quotes,
+conditions, and write prohibitions. This is deterministic routing evidence,
+not S1 qualification or release authorization.

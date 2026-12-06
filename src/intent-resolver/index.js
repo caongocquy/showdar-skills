@@ -10,6 +10,7 @@ import { assembleRequestFrame } from './frame/request-frame.js';
 import { resolveAuthorityIntent } from './frame/authority/index.js';
 import { deriveEvidence, deriveObjectWithContext, deriveRisks } from './frame/projectors/metadata.js';
 import { buildThinRoutePlan } from '../route-plan.js';
+import { projectVietnameseRequest } from './vietnamese-request.js';
 
 export const INTENT_RESOLVER_VERSION = '2.0.0';
 
@@ -46,12 +47,13 @@ export function resolveIntentFromPrompt(prompt, context = {}) {
   const sanitizedText = sanitizePrompt(originalText);
 
   // Stage 1: Assemble RequestFrame from raw prompt
-  const requestFrame = assembleRequestFrame(originalText);
+  const authorityText = projectVietnameseRequest(originalText);
+  const requestFrame = assembleRequestFrame(authorityText);
 
   // Stage 2: Resolve intent via 6G typed authority composition (T15 cutover)
   // This replaces the 6F structural intent path entirely.
   // resolveAuthorityIntent returns: { intent, primaryCapability, diagnostics }
-  const authorityResult = resolveAuthorityIntent(originalText);
+  const authorityResult = resolveAuthorityIntent(authorityText);
   let structuralIntent = authorityResult.intent;
   const primaryCapability = authorityResult.primaryCapability;
   let diagnostics = authorityResult.diagnostics;
