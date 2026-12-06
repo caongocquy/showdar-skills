@@ -9,16 +9,29 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sandbox = await mkdtemp(path.join(tmpdir(), 'showdar-package-smoke-'));
 const packDir = path.join(sandbox, 'pack');
 const prefix = path.join(sandbox, 'prefix');
-const project = path.join(sandbox, 'project');
+const project = path.join(sandbox, 'project with spaces');
+const home = path.join(sandbox, 'home');
+const configHome = path.join(home, '.config');
+const childEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: configHome, NO_COLOR: '1' };
 await mkdir(packDir, { recursive: true });
 await mkdir(project, { recursive: true });
+await mkdir(configHome, { recursive: true });
 
 function run(command, args, { cwd = root } = {}) {
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+  const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: childEnv });
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
+    throw new Error(`${command} ${args.join(' ')} failed (${result.error?.message ?? result.signal ?? result.status})\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
   }
   return result.stdout.trim();
+}
+
+function runNpm(args) {
+  // npm supplies its JavaScript entry point to npm scripts. Windows .cmd
+  // shims cannot be spawned directly, and these arguments need no shell.
+  const npmCli = process.env.npm_execpath;
+  if (npmCli) return run(process.execPath, [npmCli, ...args]);
+  if (process.platform === 'win32') throw new Error('Run this smoke with npm run smoke on Windows.');
+  return run('npm', args);
 }
 
 async function mustExist(target) { await access(target); }
@@ -28,12 +41,12 @@ async function mustNotExist(target) {
 }
 
 try {
-  const packed = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', packDir]));
+  const packed = JSON.parse(runNpm(['pack', '--json', '--pack-destination', packDir]));
   const filename = packed[0]?.filename;
   if (!filename) throw new Error('npm pack did not return a tarball filename');
   const tarball = path.join(packDir, filename);
 
-  run('npm', ['install', '--prefix', prefix, '--ignore-scripts', tarball]);
+  runNpm(['install', '--prefix', prefix, '--ignore-scripts', tarball]);
   const installed = path.join(prefix, 'node_modules', 'showdar-skills');
   const cli = path.join(installed, 'bin', 'showdar.js');
   await mustExist(cli);
@@ -114,8 +127,27 @@ try {
   const agents = await readFile(path.join(project, 'AGENTS.md'), 'utf8');
   if (agents.trim() !== '# User rules\n\nKeep this.') throw new Error(`AGENTS.md user content changed after remove:\n${agents}`);
 
+  // Prove an additive reinstall preserves an existing project skill and changes
+  // managed route availability without changing the route's read-only intent.
+  await mkdir(path.join(project, '.agents', 'skills'), { recursive: true });
+  run(process.execPath, [cli, 'setup', '--yes', '--json', '--ai', 'codex', '--skills', 'showdar-understand'], { cwd: project });
+  const runReviewRoute = () => JSON.parse(run(process.execPath, [cli, 'route', '--prompt', 'Review this PR', '--json'], { cwd: project }));
+  const before = runReviewRoute();
+  if (!before.ok || before.data.lifecycle.primary !== 'showdar-review' || before.data.intent.mutation !== 'read-only'
+      || !before.data.availability.managed || !before.data.availability.missingLifecyclePrimary) {
+    throw new Error(`expected review to be missing before add: ${JSON.stringify(before)}`);
+  }
+  run(process.execPath, [cli, 'add', 'review'], { cwd: project });
+  await mustExist(path.join(project, '.agents', 'skills', 'showdar-understand', 'SKILL.md'));
+  await mustExist(path.join(project, '.agents', 'skills', 'showdar-review', 'SKILL.md'));
+  const after = runReviewRoute();
+  if (!after.ok || after.data.lifecycle.primary !== 'showdar-review' || after.data.intent.mutation !== 'read-only'
+      || !after.data.availability.managed || after.data.availability.missingLifecyclePrimary) {
+    throw new Error(`unexpected managed review route after add: ${JSON.stringify(after)}`);
+  }
+
   console.log(`Package smoke OK: ${filename}`);
-  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove');
+  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove -> reinstall -> add -> route');
 } finally {
   await rm(sandbox, { recursive: true, force: true });
 }
