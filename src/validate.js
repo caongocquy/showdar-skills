@@ -37,6 +37,7 @@ async function exists(target) {
 }
 
 function parseFrontmatter(text) {
+  text = text.replaceAll('\r\n', '\n');
   if (!text.startsWith('---\n')) return {};
   const end = text.indexOf('\n---\n', 4);
   if (end === -1) return {};

@@ -30,6 +30,19 @@ test('validator accepts a deep skill with all required sections', async () => {
   assert.deepEqual(result.errors, []);
 });
 
+test('validator accepts Windows CRLF frontmatter without relaxing validation', async (t) => {
+  const valid = await makeSkill(skillText().replaceAll('\n', '\r\n'));
+  const invalid = await makeSkill(skillText({ description: 'short' }).replaceAll('\n', '\r\n'));
+  t.after(async () => {
+    await Promise.all([valid, invalid].map((dir) => rm(path.dirname(dir), { recursive: true, force: true })));
+  });
+
+  assert.deepEqual((await validateSkillDirectory(valid)).errors, []);
+  assert.deepEqual((await validateSkillDirectory(invalid)).errors, [
+    'frontmatter description must be at least 30 characters',
+  ]);
+});
+
 test('validator rejects shallow skills and missing required sections', async () => {
   const dir = await makeSkill('---\nname: showdar-example\ndescription: short\n---\n\n## Purpose\nTiny.\n');
   const result = await validateSkillDirectory(dir);
