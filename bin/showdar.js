@@ -64,7 +64,10 @@ function printHelp(version, command = null) {
     return;
   }
   if (['status', 'doctor', 'remove'].includes(command)) {
-    console.log(`Showdar Skills ${version}\n\nUsage:\n  showdar ${command} ${scopeUsage}\n\nWithout --scope, checks both project and global installations. Use --scope to inspect only one scope.`);
+    const scopeDescription = command === 'remove'
+      ? 'Default scope: project. Use --scope global for the user installation.'
+      : 'Without --scope, checks both project and global installations. Use --scope to inspect only one scope.';
+    console.log(`Showdar Skills ${version}\n\nUsage:\n  showdar ${command} ${scopeUsage}\n\n${scopeDescription}`);
     return;
   }
   if (command === 'add') {
@@ -324,7 +327,8 @@ async function main() {
       if (reported) console.log();
       reported = true;
       if (result.status === 'rejected') {
-        console.log(`Showdar Skills\nScope: ${checkedScope}\nLocation: ${locations[checkedScope]}\nHealth: BROKEN\n- ${result.reason.message}`);
+        const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+        console.log(`Showdar Skills\nScope: ${checkedScope}\nLocation: ${locations[checkedScope]}\nHealth: BROKEN\n- ${reason}`);
         healthy = false;
       } else {
         printInstallation(result.value, checkedScope, locations[checkedScope]);
