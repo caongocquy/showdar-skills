@@ -146,8 +146,34 @@ try {
     throw new Error(`unexpected managed review route after add: ${JSON.stringify(after)}`);
   }
 
+  // At HOME, Codex project and global scopes share the same native skill root.
+  // Removing the project install must not rewrite or remove the global install.
+  const setupHome = (scope, skill) => run(process.execPath,
+    [cli, 'setup', '--yes', '--json', '--scope', scope, '--ai', 'codex', '--skills', skill], { cwd: home });
+  const homeSkills = path.join(home, '.agents', 'skills');
+  const homeProjectManifest = path.join(home, '.showdar.json');
+  const homeGlobalManifest = path.join(home, '.showdar', 'global.json');
+  const globalSkillFile = path.join(homeSkills, 'showdar-review', 'SKILL.md');
+  const projectSkillPath = path.join(homeSkills, 'showdar-understand');
+  setupHome('global', 'showdar-review');
+  const originalGlobalManifest = await readFile(homeGlobalManifest);
+  const originalGlobalSkill = await readFile(globalSkillFile);
+  setupHome('project', 'showdar-understand');
+  await mustExist(homeProjectManifest);
+  await mustExist(path.join(projectSkillPath, 'SKILL.md'));
+  run(process.execPath, [cli, 'remove', '--scope', 'project'], { cwd: home });
+  await mustNotExist(homeProjectManifest);
+  await mustNotExist(projectSkillPath);
+  if (!(await readFile(homeGlobalManifest)).equals(originalGlobalManifest)
+      || !(await readFile(globalSkillFile)).equals(originalGlobalSkill)) {
+    throw new Error('Removing the home project changed the separate global install');
+  }
+  if (!/Health: OK/.test(run(process.execPath, [cli, 'status', '--scope', 'global'], { cwd: home }))) {
+    throw new Error('The remaining global install is not healthy');
+  }
+
   console.log(`Package smoke OK: ${filename}`);
-  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove -> reinstall -> add -> route');
+  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove -> reinstall -> add -> route -> HOME scope isolation');
 } finally {
   await rm(sandbox, { recursive: true, force: true });
 }
