@@ -219,6 +219,7 @@ function validateCompleted(entry, selectedStages) {
   if (!Array.isArray(entry.evidenceReceipts) || !entry.evidenceReceipts.length) errors.push('completed evidenceReceipts must be a non-empty array');
   else for (const receipt of entry.evidenceReceipts) errors.push(...validateReceipt(receipt).map((e) => `completed ${entry.stage}: ${e}`));
   if (typeof entry.stopConditionMet !== 'boolean') errors.push('completed stopConditionMet must be boolean');
+  else if (!entry.stopConditionMet) errors.push('completed stage must have met its stop condition');
   for (const key of Object.keys(entry)) {
     if (!COMPLETED_KEYS.has(key)) errors.push(`completed stage contains unknown key: ${key}`);
   }
