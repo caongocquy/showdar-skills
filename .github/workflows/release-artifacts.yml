@@ -61,6 +61,8 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}-${{ matrix.arch }}
     needs: metadata
+    env:
+      RELEASE_NODE_VERSION: '24.23.0'
     strategy:
       fail-fast: false
       matrix:
@@ -100,10 +102,10 @@ jobs:
           mkdir -p scripts
           git show FETCH_HEAD:scripts/package-release-bundle.mjs > scripts/package-release-bundle.mjs
 
-      - name: Set up Node.js 24
+      - name: Set up exact portable Node.js runtime
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
 
       - name: Verify package can be packed
         run: npm pack --dry-run

@@ -70,6 +70,13 @@ for (const [name, value] of Object.entries({ tool, binName, packageName, entry, 
 const platform = process.env.RELEASE_PLATFORM;
 const arch = process.env.RELEASE_ARCH;
 if (!platform || !arch) fail("RELEASE_PLATFORM and RELEASE_ARCH are required");
+const expectedNode = process.env.RELEASE_NODE_VERSION;
+if (!expectedNode || !/^\d+\.\d+\.\d+$/.test(expectedNode)) {
+  fail("RELEASE_NODE_VERSION must be an exact Node version (for example 24.23.0)");
+}
+if (process.versions.node !== expectedNode) {
+  fail(`Selected Node ${process.versions.node} does not match required portable runtime ${expectedNode}`);
+}
 
 const root = process.cwd();
 const releaseRoot = path.join(root, ".release");
@@ -123,6 +130,10 @@ const runtimeName = process.platform === "win32" ? "node.exe" : "node";
 const runtimePath = path.join(runtimeDir, runtimeName);
 fs.copyFileSync(process.execPath, runtimePath);
 if (process.platform !== "win32") fs.chmodSync(runtimePath, 0o755);
+const bundledNode = capture(runtimePath, ["--version"], { cwd: bundleDir }).trim();
+if (bundledNode !== `v${expectedNode}`) {
+  fail(`Bundled Node reported ${bundledNode || "<empty>"}; expected v${expectedNode}`);
+}
 
 const binDir = path.join(bundleDir, "bin");
 fs.mkdirSync(binDir, { recursive: true });
@@ -167,7 +178,7 @@ const metadata = {
   version,
   platform,
   arch,
-  node: process.version,
+  node: bundledNode,
   packageArchive: path.basename(packageArchive),
   bundledRuntime: runtimeName,
 };
@@ -175,4 +186,4 @@ fs.writeFileSync(path.join(bundleDir, "RELEASE.json"), JSON.stringify(metadata, 
 
 const packageJson = fs.readFileSync(path.join(packagePath, "package.json"));
 const digest = crypto.createHash("sha256").update(packageJson).digest("hex");
-console.log(`Prepared ${tool} ${version} for ${platform}-${arch} with bundled ${process.version} runtime (package manifest sha256 ${digest})`);
+console.log(`Prepared ${tool} ${version} for ${platform}-${arch} with bundled ${bundledNode} runtime (package manifest sha256 ${digest})`);
