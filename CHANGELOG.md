@@ -12,6 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Live execution remains disabled and fails closed because preventive command mediation is unsupported; OS sandbox/credential isolation must remain enforced. Imported traces now receive deterministic event analysis only and always remain behavioral BLOCKED; submitted provenance, artifact proofs and rubric PASS cannot establish trusted execution.
 - Behavioral baseline/after-change and final behavioral readiness remain BLOCKED: **18 NOT_RUN, 0 PASS**. No measurable agent-quality improvement, release, or live model run is claimed.
 
+## [0.19.2]
+
+### Fixed
+
+- By default, read-only `status` and `doctor` report both project and global installations. A healthy global-only install no longer reports missing. Explicit scopes and install/remove defaults are unchanged.
+- Portable bundles pin and verify the exact Node.js runtime instead of accepting an older cached runner version.
+
+### Verification
+
+- Verify portable archives on macOS Apple Silicon, macOS Intel, Linux and Windows before tagging, without publishing.
+
 ## [0.19.1]
 
 ### Fixed
