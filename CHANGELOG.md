@@ -12,6 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Live execution remains disabled and fails closed because preventive command mediation is unsupported; OS sandbox/credential isolation must remain enforced. Imported traces now receive deterministic event analysis only and always remain behavioral BLOCKED; submitted provenance, artifact proofs and rubric PASS cannot establish trusted execution.
 - Behavioral baseline/after-change and final behavioral readiness remain BLOCKED: **18 NOT_RUN, 0 PASS**. No measurable agent-quality improvement, release, or live model run is claimed.
 
+## [0.19.1]
+
+### Fixed
+
+- Recognize bounded Vietnamese requests for code review and local form fixes without changing the existing permission checks.
+- Accept CRLF line endings in skill frontmatter, including packages used on Windows.
+- Reject inconsistent workflow checkpoints that mark a stage complete without meeting its stop condition.
+
+### Verification
+
+- Exercise the packed CLI on macOS and Windows, including isolation between project and global installs that share a path.
+
 ## [0.19.0]
 
 ### Changed
