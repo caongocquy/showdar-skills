@@ -1,0 +1,84 @@
+name: Verify portable bundles (no publish)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/portable-node-version"
+      - ".github/workflows/release-artifacts.yml"
+      - ".github/workflows/verify-portable.yml"
+      - "scripts/package-release-bundle.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: darwin
+            arch: arm64
+          - runner: macos-15-intel
+            platform: darwin
+            arch: x64
+          - runner: ubuntu-22.04
+            platform: linux
+            arch: x64
+          - runner: windows-2022
+            platform: windows
+            arch: x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/portable-node-version
+
+      - name: Build exact portable bundle
+        shell: bash
+        env:
+          RELEASE_PLATFORM: ${{ matrix.platform }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          export RELEASE_NODE_VERSION="$(cat .github/portable-node-version)"
+          version="$(node -p "require('./package.json').version")"
+          npm pack --dry-run
+          node scripts/package-release-bundle.mjs --tool showdar-skills --bin-name showdar --package-name showdar-skills --package-dir . --entry bin/showdar.js --version "$version"
+
+      - name: Round-trip the Unix archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ".release/unpacked bundle"
+          tar -C .release/bundle -czf .release/verify.tar.gz .
+          tar -C ".release/unpacked bundle" -xzf .release/verify.tar.gz
+          version="$(node -p "require('./package.json').version")"
+          test "$(".release/unpacked bundle/runtime/node" --version)" = "v$(cat .github/portable-node-version)"
+          test "$(".release/unpacked bundle/bin/showdar" --version)" = "$version"
+          ".release/unpacked bundle/bin/showdar" validate
+
+      - name: Round-trip the Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Compress-Archive -Path '.release/bundle/*' -DestinationPath '.release/verify.zip' -CompressionLevel Optimal
+          Expand-Archive -Path '.release/verify.zip' -DestinationPath '.release/unpacked bundle'
+          $nodeVersion = 'v' + (Get-Content '.github/portable-node-version' -Raw).Trim()
+          $version = node -p "require('./package.json').version"
+          $runtime = & '.release/unpacked bundle/runtime/node.exe' --version
+          if ($LASTEXITCODE -ne 0 -or $runtime -ne $nodeVersion) { throw "Unexpected bundled Node: $runtime" }
+          $cli = & '.release/unpacked bundle/bin/showdar.cmd' --version
+          if ($LASTEXITCODE -ne 0 -or $cli -ne $version) { throw "Unexpected bundled CLI: $cli" }
+          & '.release/unpacked bundle/bin/showdar.cmd' validate
+          if ($LASTEXITCODE -ne 0) { throw 'Portable CLI validation failed' }
