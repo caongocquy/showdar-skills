@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -90,6 +90,76 @@ test('project init reports global skills outside the requested profile', async (
   const projectInit = await run(['init', '--profile', 'developer', '--ai', 'codex'], project, env);
   assert.equal(projectInit.code, 0, projectInit.stderr);
   assert.match(projectInit.stdout, /Global Showdar installation exposes skills outside project profile "developer"/);
+});
+
+test('diagnostic help describes both scopes without changing the removal default', async () => {
+  for (const command of ['status', 'doctor']) {
+    const result = await run([command, '--help']);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /checks both project and global installations/);
+  }
+  const remove = await run(['remove', '--help']);
+  assert.equal(remove.code, 0, remove.stderr);
+  assert.match(remove.stdout, /Default scope: project\. Use --scope global/);
+  assert.doesNotMatch(remove.stdout, /checks both/);
+});
+
+test('default status and doctor inspect both scopes without treating absence as damage', async (t) => {
+  const sandbox = await mkdtemp(path.join(tmpdir(), 'showdar-cli-scopes-'));
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const home = path.join(sandbox, 'home');
+  const project = path.join(sandbox, 'project');
+  await Promise.all([mkdir(home), mkdir(project)]);
+  const env = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, '.config') };
+  const cli = (args, cwd = project) => run(args, cwd, env);
+  const setup = (scope, skill, cwd) => cli(['setup', '--scope', scope, '--ai', 'codex', '--skills', skill, '--yes'], cwd);
+  const missing = await cli(['doctor']);
+  assert.equal(missing.code, 1);
+  assert.match(missing.stdout, /not installed in the current project or global scope/);
+  assert.equal((await cli(['status'])).code, 0);
+
+  assert.equal((await setup('project', 'showdar-understand')).code, 0);
+  const onlyProject = await cli(['doctor']);
+  assert.equal(onlyProject.code, 0);
+  assert.match(onlyProject.stdout, /Scope: project/);
+  assert.doesNotMatch(onlyProject.stdout, /Scope: global|not installed/);
+  assert.equal((await setup('global', 'showdar-review')).code, 0);
+  const both = await cli(['status']);
+  assert.match(both.stdout, /Scope: project[\s\S]*Scope: global/);
+  assert.equal((both.stdout.match(/Health: OK/g) ?? []).length, 2);
+  assert.equal((both.stdout.match(/Location:/g) ?? []).length, 2);
+  const explicit = await cli(['status', '--scope', 'global']);
+  assert.match(explicit.stdout, /Scope: global/);
+  assert.doesNotMatch(explicit.stdout, /Scope: project/);
+  const missingScope = await cli(['doctor', '--scope']);
+  assert.equal(missingScope.code, 1);
+  assert.match(missingScope.stderr, /--scope requires a value/);
+  const unknownScope = await cli(['status', '--scope', 'both']);
+  assert.equal(unknownScope.code, 1);
+  assert.match(unknownScope.stderr, /Unknown scope "both"/);
+
+
+  const globalManifest = path.join(home, '.showdar', 'global.json');
+  const globalBefore = await readFile(globalManifest);
+  await writeFile(path.join(project, '.showdar.json'), 'invalid JSON');
+  const broken = await cli(['doctor']);
+  assert.equal(broken.code, 1);
+  assert.equal(broken.stderr, '');
+  assert.match(broken.stdout, /Scope: project[\s\S]*Health: BROKEN[\s\S]*Invalid Showdar manifest/);
+  assert.match(broken.stdout, /Scope: global[\s\S]*Health: OK/);
+  await rm(path.join(project, '.showdar.json'));
+  const onlyGlobal = await cli(['doctor']);
+  assert.equal(onlyGlobal.code, 0, onlyGlobal.stderr);
+  assert.match(onlyGlobal.stdout, /Scope: global/);
+  assert.doesNotMatch(onlyGlobal.stdout, /Scope: project|not installed/);
+  assert.deepEqual(await readFile(globalManifest), globalBefore);
+  assert.equal((await cli(['doctor', '--scope', 'project'])).code, 1);
+
+  assert.equal((await setup('project', 'showdar-understand', home)).code, 0);
+  const sharedRoot = await cli(['doctor'], home);
+  assert.equal(sharedRoot.code, 0);
+  assert.match(sharedRoot.stdout, /Scope: project[\s\S]*Scope: global/);
+  assert.deepEqual(await readFile(globalManifest), globalBefore);
 });
 
 test('status, doctor, and remove read manifests with legacy profile names', async () => {

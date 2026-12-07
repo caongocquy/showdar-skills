@@ -64,7 +64,10 @@ function printHelp(version, command = null) {
     return;
   }
   if (['status', 'doctor', 'remove'].includes(command)) {
-    console.log(`Showdar Skills ${version}\n\nUsage:\n  showdar ${command} ${scopeUsage}\n\nDefault scope: project. Use --scope global for the user installation.`);
+    const scopeDescription = command === 'remove'
+      ? 'Default scope: project. Use --scope global for the user installation.'
+      : 'Without --scope, checks both project and global installations. Use --scope to inspect only one scope.';
+    console.log(`Showdar Skills ${version}\n\nUsage:\n  showdar ${command} ${scopeUsage}\n\n${scopeDescription}`);
     return;
   }
   if (command === 'add') {
@@ -294,17 +297,48 @@ async function main() {
       }
       return;
     }
-    const result = scope === 'global' ? await inspectGlobal() : await inspectProject(projectRoot);
-    if (!result.installed) {
-      console.log(`Showdar Skills is not installed in the ${scope} scope.`);
-      if (command === 'doctor') process.exitCode = 1;
+    const inspect = checkedScope => checkedScope === 'global' ? inspectGlobal() : inspectProject(projectRoot);
+    function printInstallation(result, checkedScope, location) {
+      console.log(`Showdar Skills\nScope: ${location ? checkedScope : result.scope}${location ? `\nLocation: ${location}` : ''}\nProfile: ${result.profile}\nAI: ${result.ai}\nTargets: ${result.targets.join(', ')}\nSkills: ${result.skills}\nCommands: ${result.commands}\nHealth: ${result.healthy ? 'OK' : 'BROKEN'}`);
+      if (checkedScope === 'project') console.log(`Requested: ${result.requestedSkills}\nInstalled in project: ${result.installedSkills}\nSatisfied by global: ${result.satisfiedByGlobal}`);
+      for (const issue of result.issues) console.log(`- ${issue}`);
+      for (const warning of result.warnings ?? []) console.log(`warning: ${warning}`);
+    }
+
+    if (args.includes('--scope')) {
+      const result = await inspect(scope);
+      if (!result.installed) {
+        console.log(`Showdar Skills is not installed in the ${scope} scope.`);
+        if (command === 'doctor') process.exitCode = 1;
+        return;
+      }
+      printInstallation(result, scope);
+      if (command === 'doctor' && !result.healthy) process.exitCode = 1;
       return;
     }
-    console.log(`Showdar Skills\nScope: ${result.scope}\nProfile: ${result.profile}\nAI: ${result.ai}\nTargets: ${result.targets.join(', ')}\nSkills: ${result.skills}\nCommands: ${result.commands}\nHealth: ${result.healthy ? 'OK' : 'BROKEN'}`);
-    if (scope === 'project') console.log(`Requested: ${result.requestedSkills}\nInstalled in project: ${result.installedSkills}\nSatisfied by global: ${result.satisfiedByGlobal}`);
-    for (const issue of result.issues) console.log(`- ${issue}`);
-    for (const warning of result.warnings ?? []) console.log(`warning: ${warning}`);
-    if (command === 'doctor' && !result.healthy) process.exitCode = 1;
+
+    const locations = { project: projectRoot, global: globalManifestPath() };
+    const results = await Promise.allSettled(SCOPES.map(inspect));
+    let reported = false;
+    let healthy = true;
+    for (const [index, result] of results.entries()) {
+      const checkedScope = SCOPES[index];
+      if (result.status === 'fulfilled' && !result.value.installed) continue;
+      if (reported) console.log();
+      reported = true;
+      if (result.status === 'rejected') {
+        const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+        console.log(`Showdar Skills\nScope: ${checkedScope}\nLocation: ${locations[checkedScope]}\nHealth: BROKEN\n- ${reason}`);
+        healthy = false;
+      } else {
+        printInstallation(result.value, checkedScope, locations[checkedScope]);
+        if (!result.value.healthy) healthy = false;
+      }
+    }
+    if (!reported) {
+      console.log('Showdar Skills not installed in the current project or global scope. Run showdar setup (project) or showdar setup --scope global.');
+    }
+    if (command === 'doctor' && (!reported || !healthy)) process.exitCode = 1;
     return;
   }
 
