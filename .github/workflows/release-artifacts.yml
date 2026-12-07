@@ -61,8 +61,6 @@ jobs:
   build:
     name: Build ${{ matrix.platform }}-${{ matrix.arch }}
     needs: metadata
-    env:
-      RELEASE_NODE_VERSION: '24.23.0'
     strategy:
       fail-fast: false
       matrix:
@@ -101,11 +99,16 @@ jobs:
           git fetch origin "$DEFAULT_BRANCH" --depth=1
           mkdir -p scripts
           git show FETCH_HEAD:scripts/package-release-bundle.mjs > scripts/package-release-bundle.mjs
+          git show FETCH_HEAD:.github/portable-node-version > .github/portable-node-version
 
       - name: Set up exact portable Node.js runtime
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.RELEASE_NODE_VERSION }}
+          node-version-file: .github/portable-node-version
+
+      - name: Read portable runtime pin
+        shell: bash
+        run: echo "RELEASE_NODE_VERSION=$(cat .github/portable-node-version)" >> "$GITHUB_ENV"
 
       - name: Verify package can be packed
         run: npm pack --dry-run
