@@ -275,6 +275,20 @@ test('serialization round-trip preserves state', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(restored)), JSON.parse(JSON.stringify(state)));
 });
 
+test('resume rejects a completed stage whose stop condition was unmet', () => {
+  let state = startedFeature();
+  state = completeStage(state, 'showdar-understand', [receipt('architecture-understood', 'verified', 'showdar-understand')]);
+  state = interruptWorkflow(state, 'pause');
+  const checkpoint = serializeWorkflowState(state);
+  const resolution = { primary: { skill: state.nextStage }, verificationPlan: { required: [] } };
+  assert.equal(resumeFromCheckpoint(checkpoint, resolution).state.status, 'READY');
+
+  const inconsistent = JSON.parse(checkpoint);
+  inconsistent.completedStages[0].stopConditionMet = false;
+  assert.throws(() => resumeFromCheckpoint(JSON.stringify(inconsistent), resolution),
+    /completed stage must have met its stop condition/);
+});
+
 test('deserialize rejects unsupported schemaVersion', () => {
   let state = featureState();
   const tampered = { ...JSON.parse(JSON.stringify(state)), schemaVersion: 99 };
