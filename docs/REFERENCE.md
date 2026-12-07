@@ -978,14 +978,19 @@ showdar upgrade [--manager npm|pnpm|brew] [--dry-run]
 
 Main flags are `--ai`, `--profile`, and `--scope`. `--ai` accepts `universal`,
 `codex`, `opencode`, `cursor`, `claude`, or `all` for `init` (single targets
-for `add`). `--scope` accepts `project` or `global` and defaults to `project`;
-`--profile` accepts the seven canonical profiles and the deprecated
+for `add`). `--scope` accepts `project` or `global`; install and removal commands
+default to `project`. `--profile` accepts the seven canonical profiles and the deprecated
 `mobile`/`web` aliases. Run `showdar --help` or a command's `--help` for
 current options.
 
-`showdar validate` validates the installed Showdar package. `showdar doctor`
-checks managed files against ownership hashes, while `showdar remove` removes
-only those managed paths and preserves unrelated files.
+`showdar validate` validates the installed Showdar package. By default,
+`showdar status` and `showdar doctor` inspect both the current project and global
+installations. They show existing or broken scopes; an absent second scope is
+not an error. Pass `--scope project` or `--scope global` to inspect one scope only.
+`showdar doctor` checks managed files against ownership hashes and exits nonzero
+if no installation is found or the inspected installation is broken.
+`showdar doctor --extensions` remains a project extension check.
+`showdar remove` removes only managed paths and preserves unrelated files.
 
 ## Updating and refreshing
 
