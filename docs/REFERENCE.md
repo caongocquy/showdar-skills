@@ -558,11 +558,17 @@ showdar add incident
 Typical:
 
 ```text
-understand -> debug -> recover -> verification -> ops only when explicitly authorized
+understand -> debug -> work-state recover only when applicable -> verification
+ops only when explicitly authorized
 ```
 
-Diagnose before mutating when the cause is unknown. Severity must not imply
-production mutation. The workflow never auto-deploys or restarts production
+Diagnose before mutating when the cause is unknown. Select work-state recovery
+only when interrupted work is evidenced; otherwise record a `no-interrupted-work`
+skip with an observed or verified `no-interrupted-work-observed` receipt from the inspection
+(`incidentWorkStateReceipt` when creating workflow state). An interrupted plan with this skip requires re-planning with a fresh work-state
+receipt. When verifying an authorized service recovery,
+explicitly plan the Ops action before its verification.
+Severity must not imply production mutation. The workflow never auto-deploys or restarts production
 from risk alone.
 
 Workflows compose primitives: they select only the stages the evidence

@@ -498,6 +498,70 @@ test('release: security skippable under no-security-risk', () => {
   assert.ok(skipped.skippedStages.some((s) => s.stage === 'showdar-security'));
 });
 
+test('incident: recover is explicitly skippable only with observed work-state evidence', () => {
+  const selectedStages = ['showdar-understand', 'showdar-debug', 'showdar-test'];
+  const skip = {
+    stage: 'showdar-recover',
+    reason: 'no-interrupted-work',
+    policy: 'no-interrupted-work',
+    evidence: ['no-interrupted-work-observed'],
+    skippedAt: new Date().toISOString(),
+  };
+  const checked = receipt('no-interrupted-work-observed', 'observed', 'showdar-understand', 'No interrupted engineering work found in the checkpoint or Git state.');
+
+  assert.equal(createWorkflowState('showdar-incident', { selectedStages }).ok, false);
+  for (const incidentWorkStateReceipt of [
+    undefined,
+    { ...checked, quality: 'claimed' },
+    { ...checked, source: 'showdar-ops' },
+    { ...checked, kind: 'git-state-verified', detail: 'An interrupted task was found.' },
+  ]) {
+    assert.equal(createWorkflowState('showdar-incident', { selectedStages, skippedStages: [skip], incidentWorkStateReceipt }).ok, false);
+  }
+  const created = createWorkflowState('showdar-incident', {
+    selectedStages, skippedStages: [skip], incidentWorkStateReceipt: checked,
+  });
+  assert.ok(created.ok, JSON.stringify(created.errors));
+  const saved = deserializeWorkflowState(serializeWorkflowState(created.value));
+  assert.deepEqual(saved.selectedStages, selectedStages);
+  assert.equal(saved.skippedStages[0].stage, 'showdar-recover');
+  assert.throws(() => deserializeWorkflowState({ ...saved, evidenceReceipts: [] }), /no-interrupted-work-observed/);
+  assert.throws(() => deserializeWorkflowState({ ...saved, skippedStages: [] }), /explicitly skip/);
+  let state = skipStage(saved, 'showdar-ops', { reason: 'no-ops-authority', policy: 'no-ops-authority' });
+  state = completeStage(startStage(state, 'showdar-understand'), 'showdar-understand', [
+    receipt('architecture-understood', 'verified', 'showdar-understand'),
+  ]);
+  state = completeStage(startStage(state, 'showdar-debug'), 'showdar-debug', [
+    receipt('root-cause-proven', 'verified', 'showdar-debug'),
+  ]);
+  assert.equal(state.nextStage, 'showdar-test');
+  assert.throws(() => finalizeWorkflow(state), /selected stage completed/);
+  const interrupted = interruptWorkflow(state, 'new incident handoff');
+  const resumed = resumeFromCheckpoint(serializeWorkflowState(interrupted), {
+    primary: { skill: 'showdar-test' },
+    verificationPlan: { required: [] },
+  });
+  assert.equal(resumed.replanRequired, true);
+  assert.equal(resumed.reason, 'verification-evidence-stale');
+  state = completeStage(startStage(state, 'showdar-test'), 'showdar-test', [
+    receipt('targeted-tests-passed', 'verified', 'showdar-test'),
+  ]);
+  const completed = finalizeWorkflow(state);
+  assert.equal(completed.status, 'COMPLETE');
+  assert.deepEqual(completed.completedStages.map(({ stage }) => stage), selectedStages);
+});
+
+test('incident: selected interrupted-work recovery still cannot be skipped', () => {
+  const created = createWorkflowState('showdar-incident', {
+    selectedStages: ['showdar-understand', 'showdar-debug', 'showdar-recover', 'showdar-test'],
+  });
+  assert.ok(created.ok, JSON.stringify(created.errors));
+  assert.throws(() => skipStage(created.value, 'showdar-recover', {
+    reason: 'no-interrupted-work',
+    policy: 'no-interrupted-work',
+  }), /selected and cannot be skipped/);
+});
+
 test('incident: ops skippable under no-ops-authority', () => {
   const created = createWorkflowState('showdar-incident', {
     selectedStages: ['showdar-understand', 'showdar-debug', 'showdar-recover', 'showdar-test'],
