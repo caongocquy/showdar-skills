@@ -83,6 +83,27 @@ test('AGENTS/CLAUDE/Cursor share identical semantic body after wrapper removal',
   assert.doesNotMatch(cursorRule, /globs/);
 });
 
+test('project guidance separates installed whole-task workflows from routed primitives', () => {
+  const ids = ['showdar-feature', 'showdar-bugfix', 'showdar-implement'];
+  for (const kind of ['block', 'file']) {
+    const body = renderManagedBlock(ids, kind);
+    assert.match(body, /Whole-task requests without an explicit skill selection: use native discovery to load a matching installed workflow/);
+    assert.match(body, /single primitive request or when no matching workflow is installed, use automatic lifecycle routing/);
+    assert.match(body, /Honor the canonical lifecycle primary/);
+    assert.match(body, /end-to-end.*showdar-feature/);
+    assert.match(body, /end-to-end.*showdar-bugfix/);
+    assert.doesNotMatch(renderManagedBlock(['showdar-implement'], kind), /-> `showdar-(feature|bugfix)`/);
+  }
+});
+
+test('explicit commands do not auto-select a second skill', () => {
+  const ids = ['showdar-review', 'showdar-feature'];
+  for (const body of [renderShowdarCommand('showdar-review'), renderShowdarAggregator(ids)]) {
+    assert.match(body, /An explicit request for a named skill takes precedence over automatic selection if that skill is installed/);
+    assert.match(body, /Whole-task requests without an explicit skill selection:/);
+  }
+});
+
 test('explicit project targets get exactly one instruction surface', async () => {
   const skillIds = ['showdar-debug'];
   const cases = [
