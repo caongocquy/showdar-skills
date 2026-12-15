@@ -27,6 +27,7 @@ export const EVIDENCE_KINDS = Object.freeze([
   'release-readiness-verified',
   'deployment-verified',
   'git-state-verified',
+  'no-interrupted-work-observed',
 ]);
 
 export const EVIDENCE_QUALITIES = Object.freeze([

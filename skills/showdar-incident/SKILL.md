@@ -52,11 +52,11 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 
 ### Phase 1 — determine needed stages
 
-- Typical path: `showdar-understand`, then `showdar-debug`, then `showdar-recover`, then verification.
+- Typical path: `showdar-understand`, then `showdar-debug`, then only the recovery action the evidence and authority support, then verification.
 - Unknown cause: investigate first; no speculative mutation.
-- Interrupted or broken work-state: use `showdar-recover` for work-state semantics.
+- Select `showdar-recover` only for evidence of interrupted engineering work. Otherwise record a `no-interrupted-work` skip supported by an observed or verified `no-interrupted-work-observed` receipt from `showdar-understand` describing what was inspected. If work-state applicability is unknown, gather evidence before skipping.
 - Verification uses `showdar-test` evidence or the relevant primitive's own verification.
-- Add `showdar-ops` only with explicit environment plus action authority.
+- Add `showdar-ops` only with explicit environment plus action authority. If authorized service containment or restoration is needed, explicitly select Ops before the stage that verifies that action.
 
 ### Phase 2 — execute progressively
 
@@ -66,8 +66,8 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 - Checkpoint by serializing state to plain JSON; caller or harness owns persistence. No filesystem or backend store is implied.
 - Interrupt explicitly to preserve completed plus skipped plus evidence state without inventing completion.
 - Resume by validating the checkpoint, re-resolving current context through Phase 6G, checking workflow compatibility, then continuing or blocking with replan-required.
-- Stored state never authorizes continuation; severity never grants production mutation, and ops loads only with explicit environment plus action authority.
-- Stage completion comes from primitive evidence and stop conditions; workflow completion requires recovery plus verification per policy, not merely diagnosis.
+- If an interrupted plan skipped Recover, recheck the work state and re-plan with fresh evidence. Stored state never authorizes continuation; severity never grants production mutation, and ops loads only with explicit environment plus action authority.
+- Stage completion comes from primitive evidence and stop conditions. Do not claim service recovery from diagnosis or a skipped work-state stage; verify recovery or report the evidence and remaining blockers.
 
 ## Decision points
 
@@ -122,7 +122,7 @@ Before any task-owned source/config/test/docs write, apply `showdar-git` branch 
 
 **Production checkout erroring after deploy**
 
-- Evidence: active incident, cause unknown, no ops authority stated.
-- Selected: `showdar-understand`, then `showdar-debug`, then `showdar-recover` for work-state triage, then verification.
-- Skipped: `showdar-ops` (no explicit environment plus action authority).
-- Output: diagnosis evidence, recovery state, and the exact authority needed for any production action.
+- Evidence: active incident, cause unknown, checked Git and checkpoints without finding interrupted engineering work, and no ops authority stated.
+- Selected: `showdar-understand`, then `showdar-debug`. Verify the observed service state without mutation.
+- Skipped: `showdar-recover` (no interrupted engineering work) and `showdar-ops` (no explicit environment plus action authority).
+- Output: diagnosis evidence, unresolved service impact if any, and the exact authority needed for any production action.

@@ -25,6 +25,7 @@ export const SKIP_POLICIES = Object.freeze([
   'known-root-cause',
   'readiness-only',
   'no-ops-authority',
+  'no-interrupted-work',
   'no-security-risk',
   'behavior-defined',
   'local-low-risk',
@@ -38,6 +39,7 @@ export const SKIP_REASONS = Object.freeze([
   'known-root-cause',
   'readiness-only',
   'no-ops-authority',
+  'no-interrupted-work',
   'no-security-risk',
 ]);
 
@@ -90,6 +92,8 @@ const SELECTABLE_STAGES = Object.freeze({
   'showdar-incident': ['showdar-understand', 'showdar-debug', 'showdar-recover', 'showdar-test', 'showdar-ops'],
 });
 
+const NO_INTERRUPTED_WORK_EVIDENCE = 'no-interrupted-work-observed';
+
 const SKIP_RULES = Object.freeze({
   'showdar-feature': Object.freeze({
     'showdar-requirements': { reason: 'behavior-defined', policy: 'behavior-defined', evidence: ['behavior-defined'] },
@@ -104,6 +108,7 @@ const SKIP_RULES = Object.freeze({
     'showdar-ops': { reason: 'readiness-only', policy: 'readiness-only', evidence: [] },
   }),
   'showdar-incident': Object.freeze({
+    'showdar-recover': { reason: 'no-interrupted-work', policy: 'no-interrupted-work', evidence: [NO_INTERRUPTED_WORK_EVIDENCE] },
     'showdar-ops': { reason: 'no-ops-authority', policy: 'no-ops-authority', evidence: [] },
   }),
 });
@@ -187,6 +192,10 @@ function snapshotRequired(catalog, workflowId) {
 function snapshotWorkflowIds(catalog) {
   if (catalog && catalog.selectableStages) return new Set(Object.keys(catalog.selectableStages));
   return WORKFLOW_IDS;
+}
+
+function isNoInterruptedWorkSkip(workflowId, entry) {
+  return workflowId === 'showdar-incident' && entry?.stage === 'showdar-recover' && entry.policy === 'no-interrupted-work';
 }
 
 function validateSkipped(entry, workflowId, selectedStages, catalog = null) {
@@ -320,7 +329,21 @@ export function validateWorkflowState(input, options = {}) {
   if (!Array.isArray(input.completedStages)) errors.push('completedStages must be an array');
   else for (const entry of input.completedStages) errors.push(...validateCompleted(entry, input.selectedStages ?? []));
   if (!Array.isArray(input.skippedStages)) errors.push('skippedStages must be an array');
-  else for (const entry of input.skippedStages) errors.push(...validateSkipped(entry, workflowId, input.selectedStages ?? [], snapshot));
+  else for (const entry of input.skippedStages) {
+    errors.push(...validateSkipped(entry, workflowId, input.selectedStages ?? [], snapshot));
+    if (isNoInterruptedWorkSkip(workflowId, entry)) {
+      const kind = NO_INTERRUPTED_WORK_EVIDENCE;
+      if (!Array.isArray(entry.evidence) || !entry.evidence.includes(kind) || !(Array.isArray(input.evidenceReceipts) && input.evidenceReceipts.some(
+        (receipt) => receipt?.kind === kind && receipt.source === 'showdar-understand' && ['observed', 'verified'].includes(receipt.quality),
+      ))) {
+        errors.push(`skipping showdar-recover requires a recorded observed or verified ${kind} receipt`);
+      }
+    }
+  }
+  if (workflowId === 'showdar-incident' && Array.isArray(input.selectedStages) && Array.isArray(input.skippedStages)
+      && !input.selectedStages.includes('showdar-recover') && !input.skippedStages.some((entry) => isNoInterruptedWorkSkip(workflowId, entry))) {
+    errors.push('incident must select showdar-recover or explicitly skip it under no-interrupted-work policy');
+  }
   if (!Array.isArray(input.evidenceReceipts)) errors.push('evidenceReceipts must be an array');
   else for (const receipt of input.evidenceReceipts) errors.push(...validateReceipt(receipt));
   if (!Array.isArray(input.blockers)) errors.push('blockers must be an array');
@@ -364,6 +387,7 @@ export function createWorkflowState(workflowId, options = {}) {
   }
   if (errors.length) return { ok: false, errors };
   const timestamp = now();
+  const skipped = options.skippedStages ?? [];
   const state = {
     schemaVersion: WORKFLOW_SCHEMA_VERSION,
     workflowId,
@@ -371,8 +395,9 @@ export function createWorkflowState(workflowId, options = {}) {
     selectedStages: [...selected],
     activeStage: null,
     completedStages: [],
-    skippedStages: (options.skippedStages ?? []).map((s) => ({ ...s, evidence: [...(s.evidence ?? [])] })),
-    evidenceReceipts: [],
+    skippedStages: skipped.map((s) => ({ ...s, evidence: [...(s.evidence ?? [])] })),
+    evidenceReceipts: options.incidentWorkStateReceipt && skipped.some((entry) => isNoInterruptedWorkSkip(workflowId, entry))
+      ? [options.incidentWorkStateReceipt] : [],
     blockers: [],
     nextStage: null,
     status: 'NEW',
@@ -385,7 +410,7 @@ export function createWorkflowState(workflowId, options = {}) {
     const skippedErrors = validateSkipped({ ...skipped, skippedAt: skipped.skippedAt ?? timestamp }, workflowId, state.selectedStages, catalog);
     if (skippedErrors.length) return { ok: false, errors: skippedErrors };
   }
-  const validation = validateWorkflowState(freezeState(state), catalog ? { extensionCatalog: catalog } : {});
+  const validation = validateWorkflowState(state, catalog ? { extensionCatalog: catalog } : {});
   if (!validation.ok) return validation;
   return { ok: true, errors: [], value: freezeState({ ...state, status: 'READY', nextStage: state.nextStage }) };
 }
@@ -586,6 +611,9 @@ export function checkStaleCheckpoint(state, resolution, options = {}) {
   const expectedPrimary = state.activeStage ?? state.nextStage ?? snapshotStages(catalog, state.workflowId)[0];
   if (!sameStage(resolution.primary.skill, expectedPrimary)) {
     return { stale: true, reason: 'primary-skill-shifted', detail: `expected ${expectedPrimary}, got ${resolution.primary.skill}` };
+  }
+  if (state.skippedStages.some((entry) => isNoInterruptedWorkSkip(state.workflowId, entry))) {
+    return { stale: true, reason: 'verification-evidence-stale', detail: 'recheck interrupted engineering work before resuming this incident plan' };
   }
   const required = resolution.verificationPlan?.required ?? [];
   for (const check of required) {
