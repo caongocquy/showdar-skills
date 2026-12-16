@@ -131,16 +131,32 @@ try {
   // Prove an additive reinstall preserves an existing project skill and changes
   // managed route availability without changing the route's read-only intent.
   // A directory junction avoids elevated symlink privileges on Windows.
-  await symlink(project, projectAlias, process.platform === 'win32' ? 'junction' : 'dir');
+  const windows = process.platform === 'win32';
+  await symlink(project, projectAlias, windows ? 'junction' : 'dir');
+  const setupArgs = [cli, 'setup', '--yes', '--json', '--ai', 'codex', '--skills', 'showdar-understand'];
+  if (windows) {
+    // Keep the managed-path guard fail-closed when cwd retains the junction.
+    const blocked = spawnSync(process.execPath, setupArgs, { cwd: projectAlias, encoding: 'utf8', env: childEnv });
+    if (blocked.status !== 1 || !/Refusing managed path through symlink: .*linked project/i.test(blocked.stdout + blocked.stderr)) {
+      throw new Error(`expected managed junction refusal: ${blocked.status} ${blocked.stdout} ${blocked.stderr}`);
+    }
+    await mustNotExist(path.join(project, '.showdar.json'));
+    await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-understand'));
+    if (await readFile(path.join(project, 'AGENTS.md'), 'utf8') !== agents
+        || await readFile(path.join(userSkill, 'SKILL.md'), 'utf8') !== 'user-owned\n') {
+      throw new Error('Refusing the project junction changed user-owned files');
+    }
+  }
+  const lifecycleCwd = windows ? project : projectAlias;
   await mkdir(path.join(project, '.agents', 'skills'), { recursive: true });
-  run(process.execPath, [cli, 'setup', '--yes', '--json', '--ai', 'codex', '--skills', 'showdar-understand'], { cwd: projectAlias });
-  const runReviewRoute = () => JSON.parse(run(process.execPath, [cli, 'route', '--prompt', 'Review this PR', '--json'], { cwd: projectAlias }));
+  run(process.execPath, setupArgs, { cwd: lifecycleCwd });
+  const runReviewRoute = () => JSON.parse(run(process.execPath, [cli, 'route', '--prompt', 'Review this PR', '--json'], { cwd: lifecycleCwd }));
   const before = runReviewRoute();
   if (!before.ok || before.data.lifecycle.primary !== 'showdar-review' || before.data.intent.mutation !== 'read-only'
       || !before.data.availability.managed || !before.data.availability.missingLifecyclePrimary) {
     throw new Error(`expected review to be missing before add: ${JSON.stringify(before)}`);
   }
-  run(process.execPath, [cli, 'add', 'review'], { cwd: projectAlias });
+  run(process.execPath, [cli, 'add', 'review'], { cwd: lifecycleCwd });
   await mustExist(path.join(project, '.agents', 'skills', 'showdar-understand', 'SKILL.md'));
   await mustExist(path.join(project, '.agents', 'skills', 'showdar-review', 'SKILL.md'));
   const after = runReviewRoute();
@@ -149,9 +165,9 @@ try {
     throw new Error(`unexpected managed review route after add: ${JSON.stringify(after)}`);
   }
 
-  const linkedDoctor = run(process.execPath, [cli, 'doctor', '--scope', 'project'], { cwd: projectAlias });
-  if (!/Health: OK/.test(linkedDoctor)) throw new Error(`linked project doctor is not healthy: ${linkedDoctor}`);
-  run(process.execPath, [cli, 'remove', '--scope', 'project'], { cwd: projectAlias });
+  const linkedDoctor = run(process.execPath, [cli, 'doctor', '--scope', 'project'], { cwd: lifecycleCwd });
+  if (!/Health: OK/.test(linkedDoctor)) throw new Error(`project doctor is not healthy after additive setup: ${linkedDoctor}`);
+  run(process.execPath, [cli, 'remove', '--scope', 'project'], { cwd: lifecycleCwd });
   await mustNotExist(path.join(project, '.showdar.json'));
   await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-review'));
   await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-understand'));
