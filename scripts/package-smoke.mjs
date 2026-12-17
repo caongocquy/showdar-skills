@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { access, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ const sandbox = await mkdtemp(path.join(tmpdir(), 'showdar-package-smoke-'));
 const packDir = path.join(sandbox, 'pack');
 const prefix = path.join(sandbox, 'prefix');
 const project = path.join(sandbox, 'project with spaces');
+const projectAlias = path.join(sandbox, 'linked project');
 const home = path.join(sandbox, 'home');
 const configHome = path.join(home, '.config');
 const childEnv = { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: configHome, NO_COLOR: '1' };
@@ -129,21 +130,49 @@ try {
 
   // Prove an additive reinstall preserves an existing project skill and changes
   // managed route availability without changing the route's read-only intent.
+  // A directory junction avoids elevated symlink privileges on Windows.
+  const windows = process.platform === 'win32';
+  await symlink(project, projectAlias, windows ? 'junction' : 'dir');
+  const setupArgs = [cli, 'setup', '--yes', '--json', '--ai', 'codex', '--skills', 'showdar-understand'];
+  if (windows) {
+    // Keep the managed-path guard fail-closed when cwd retains the junction.
+    const blocked = spawnSync(process.execPath, setupArgs, { cwd: projectAlias, encoding: 'utf8', env: childEnv });
+    if (blocked.status !== 1 || !/Refusing managed path through symlink: .*linked project/i.test(blocked.stdout + blocked.stderr)) {
+      throw new Error(`expected managed junction refusal: ${blocked.status} ${blocked.stdout} ${blocked.stderr}`);
+    }
+    await mustNotExist(path.join(project, '.showdar.json'));
+    await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-understand'));
+    if (await readFile(path.join(project, 'AGENTS.md'), 'utf8') !== agents
+        || await readFile(path.join(userSkill, 'SKILL.md'), 'utf8') !== 'user-owned\n') {
+      throw new Error('Refusing the project junction changed user-owned files');
+    }
+  }
+  const lifecycleCwd = windows ? project : projectAlias;
   await mkdir(path.join(project, '.agents', 'skills'), { recursive: true });
-  run(process.execPath, [cli, 'setup', '--yes', '--json', '--ai', 'codex', '--skills', 'showdar-understand'], { cwd: project });
-  const runReviewRoute = () => JSON.parse(run(process.execPath, [cli, 'route', '--prompt', 'Review this PR', '--json'], { cwd: project }));
+  run(process.execPath, setupArgs, { cwd: lifecycleCwd });
+  const runReviewRoute = () => JSON.parse(run(process.execPath, [cli, 'route', '--prompt', 'Review this PR', '--json'], { cwd: lifecycleCwd }));
   const before = runReviewRoute();
   if (!before.ok || before.data.lifecycle.primary !== 'showdar-review' || before.data.intent.mutation !== 'read-only'
       || !before.data.availability.managed || !before.data.availability.missingLifecyclePrimary) {
     throw new Error(`expected review to be missing before add: ${JSON.stringify(before)}`);
   }
-  run(process.execPath, [cli, 'add', 'review'], { cwd: project });
+  run(process.execPath, [cli, 'add', 'review'], { cwd: lifecycleCwd });
   await mustExist(path.join(project, '.agents', 'skills', 'showdar-understand', 'SKILL.md'));
   await mustExist(path.join(project, '.agents', 'skills', 'showdar-review', 'SKILL.md'));
   const after = runReviewRoute();
   if (!after.ok || after.data.lifecycle.primary !== 'showdar-review' || after.data.intent.mutation !== 'read-only'
       || !after.data.availability.managed || after.data.availability.missingLifecyclePrimary) {
     throw new Error(`unexpected managed review route after add: ${JSON.stringify(after)}`);
+  }
+
+  const linkedDoctor = run(process.execPath, [cli, 'doctor', '--scope', 'project'], { cwd: lifecycleCwd });
+  if (!/Health: OK/.test(linkedDoctor)) throw new Error(`project doctor is not healthy after additive setup: ${linkedDoctor}`);
+  run(process.execPath, [cli, 'remove', '--scope', 'project'], { cwd: lifecycleCwd });
+  await mustNotExist(path.join(project, '.showdar.json'));
+  await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-review'));
+  await mustNotExist(path.join(project, '.agents', 'skills', 'showdar-understand'));
+  if (await readFile(path.join(projectAlias, '.agents', 'skills', 'user-skill', 'SKILL.md'), 'utf8') !== 'user-owned\n') {
+    throw new Error('Removing through the linked project changed the user-owned skill');
   }
 
   // At HOME, Codex project and global scopes share the same native skill root.
@@ -173,7 +202,7 @@ try {
   }
 
   console.log(`Package smoke OK: ${filename}`);
-  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove -> reinstall -> add -> route -> HOME scope isolation');
+  console.log('Lifecycle: pack -> isolated install -> setup all/full -> installed skill scripts -> doctor -> status -> remove -> reinstall -> add -> route -> linked project isolation -> HOME scope isolation');
 } finally {
   await rm(sandbox, { recursive: true, force: true });
 }
