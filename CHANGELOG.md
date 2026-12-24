@@ -12,6 +12,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Live execution remains disabled and fails closed because preventive command mediation is unsupported; OS sandbox/credential isolation must remain enforced. Imported traces now receive deterministic event analysis only and always remain behavioral BLOCKED; submitted provenance, artifact proofs and rubric PASS cannot establish trusted execution.
 - Behavioral baseline/after-change and final behavioral readiness remain BLOCKED: **18 NOT_RUN, 0 PASS**. No measurable agent-quality improvement, release, or live model run is claimed.
 
+## [0.19.4]
+
+### Fixed
+
+- Clarify when to select an installed whole-task workflow instead of a single lifecycle skill; routing and authorization are unchanged.
+- Operational incidents select work-state recovery only when needed. Skipping it requires a recorded inspection finding no interrupted engineering work, and resuming an interrupted plan with that skip requires fresh evidence. Service operations still require explicit authorization.
+
+### Verification
+
+- Exercise packed CLI setup, routing, and removal through POSIX-linked projects. Verify Windows junctions are refused without altering user files, and the ordinary Windows lifecycle still works through the real project path.
+
 ## [0.19.3]
 
 ### Security
