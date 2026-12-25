@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Live execution remains disabled and fails closed because preventive command mediation is unsupported; OS sandbox/credential isolation must remain enforced. Imported traces now receive deterministic event analysis only and always remain behavioral BLOCKED; submitted provenance, artifact proofs and rubric PASS cannot establish trusted execution.
 - Behavioral baseline/after-change and final behavioral readiness remain BLOCKED: **18 NOT_RUN, 0 PASS**. No measurable agent-quality improvement, release, or live model run is claimed.
 
+## [0.19.5]
+
+### Fixed
+
+- Reject imported workflow checkpoints that omit a required stage without an explicit policy skip, use a receipt from another stage, contain failed or missing completion evidence, or lack an observed or verified completion receipt. Checkpoint creation, live completion, import, resume and pack compatibility now share the existing validation rules. Legacy implementation aliases remain supported.
+
 ## [0.19.4]
 
 ### Fixed
