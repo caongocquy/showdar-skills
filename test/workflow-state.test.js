@@ -289,6 +289,36 @@ test('resume rejects a completed stage whose stop condition was unmet', () => {
     /completed stage must have met its stop condition/);
 });
 
+for (const [name, modify, expected] of [
+  ['failed receipt', (saved) => { saved.completedStages[0].evidenceReceipts[0].quality = 'failed'; }, /observed or verified/],
+  ['claimed-only receipt', (saved) => { saved.completedStages[0].evidenceReceipts[0].quality = 'claimed'; }, /observed or verified/],
+  ['receipt from another stage', (saved) => { saved.completedStages[0].evidenceReceipts[0].source = 'showdar-build'; }, /must match completing stage/],
+  ['omitted required test stage', (saved) => { saved.selectedStages = saved.selectedStages.filter((stage) => stage !== 'showdar-test'); }, /required stage showdar-test/],
+]) {
+  test(`imported checkpoint rejects ${name} just like a live transition`, async () => {
+    let state = startedFeature();
+    state = completeStage(state, 'showdar-understand', [receipt('architecture-understood', 'verified', 'showdar-understand')]);
+    state = interruptWorkflow(state, 'pause');
+    const checkpoint = serializeWorkflowState(state);
+    const resolution = { primary: { skill: state.nextStage }, verificationPlan: { required: [] } };
+    assert.equal(resumeFromCheckpoint(checkpoint, resolution).state.status, 'READY');
+
+    const inconsistent = JSON.parse(checkpoint);
+    modify(inconsistent);
+    const validation = validateWorkflowState(inconsistent);
+    assert.equal(validation.ok, false);
+    assert.match(validation.errors.join('; '), expected);
+    assert.throws(() => deserializeWorkflowState(inconsistent), expected);
+    assert.throws(() => resumeFromCheckpoint(inconsistent, resolution), expected);
+
+    const { assessCompatibilityReasons } = await import('../src/pack-compat.js');
+    const { BUILTIN_SNAPSHOT } = await import('../src/extension-catalog.js');
+    const assessment = await assessCompatibilityReasons(inconsistent, BUILTIN_SNAPSHOT);
+    assert.equal(assessment.compatible, false);
+    assert.equal(assessment.replanRequired, true);
+  });
+}
+
 test('deserialize rejects unsupported schemaVersion', () => {
   let state = featureState();
   const tampered = { ...JSON.parse(JSON.stringify(state)), schemaVersion: 99 };

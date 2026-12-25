@@ -220,13 +220,33 @@ function validateSkipped(entry, workflowId, selectedStages, catalog = null) {
   return errors;
 }
 
+function completionReceiptErrors(receipts, stage) {
+  const errors = [];
+  for (const receipt of receipts) {
+    const receiptErrors = validateReceipt(receipt);
+    if (receiptErrors.length) errors.push(`Invalid evidence receipt: ${receiptErrors.join('; ')}`);
+    else if (!sameStage(receipt.source, stage)) errors.push(`receipt source ${receipt.source} must match completing stage ${stage}`);
+  }
+  if (errors.length) return errors;
+  const qualities = receipts.map((r) => r.quality);
+  if (qualities.some((q) => q === 'failed' || q === 'missing')) return ['completeStage requires receipts with observed or verified quality'];
+  if (!qualities.some((q) => q === 'observed' || q === 'verified')) return ['completeStage requires at least one observed or verified receipt'];
+  return [];
+}
+
+function requiredStageErrors(catalog, workflowId, selected, skipped) {
+  return snapshotRequired(catalog, workflowId)
+    .filter((required) => !includesStage(selected, required) && !skipped.some((s) => sameStage(s?.stage, required)))
+    .map((required) => `required stage ${required} must be selected or explicitly skipped under policy`);
+}
+
 function validateCompleted(entry, selectedStages) {
   const errors = [];
   if (!isRecord(entry)) return ['completed stage must be an object'];
   if (typeof entry.stage !== 'string' || !selectedStages.includes(entry.stage)) errors.push('completed stage must be a selected stage');
   if (!isIsoString(entry.completedAt)) errors.push('completed completedAt must be ISO8601');
   if (!Array.isArray(entry.evidenceReceipts) || !entry.evidenceReceipts.length) errors.push('completed evidenceReceipts must be a non-empty array');
-  else for (const receipt of entry.evidenceReceipts) errors.push(...validateReceipt(receipt).map((e) => `completed ${entry.stage}: ${e}`));
+  else errors.push(...completionReceiptErrors(entry.evidenceReceipts, entry.stage).map((e) => `completed ${entry.stage}: ${e}`));
   if (typeof entry.stopConditionMet !== 'boolean') errors.push('completed stopConditionMet must be boolean');
   else if (!entry.stopConditionMet) errors.push('completed stage must have met its stop condition');
   for (const key of Object.keys(entry)) {
@@ -340,6 +360,9 @@ export function validateWorkflowState(input, options = {}) {
       }
     }
   }
+  if (Array.isArray(input.selectedStages) && Array.isArray(input.skippedStages)) {
+    errors.push(...requiredStageErrors(snapshot, workflowId, input.selectedStages, input.skippedStages));
+  }
   if (workflowId === 'showdar-incident' && Array.isArray(input.selectedStages) && Array.isArray(input.skippedStages)
       && !input.selectedStages.includes('showdar-recover') && !input.skippedStages.some((entry) => isNoInterruptedWorkSkip(workflowId, entry))) {
     errors.push('incident must select showdar-recover or explicitly skip it under no-interrupted-work policy');
@@ -380,11 +403,7 @@ export function createWorkflowState(workflowId, options = {}) {
   for (const stage of selected ?? []) {
     if (!(candidates ?? []).includes(stage)) errors.push(`selected stage ${stage} must be a candidate stage`);
   }
-  for (const required of snapshotRequired(catalog, workflowId)) {
-    if (!includesStage(selected, required) && !(options.skippedStages ?? []).some((s) => sameStage(s.stage, required))) {
-      errors.push(`required stage ${required} must be selected or explicitly skipped under policy`);
-    }
-  }
+  errors.push(...requiredStageErrors(catalog, workflowId, selected, options.skippedStages ?? []));
   if (errors.length) return { ok: false, errors };
   const timestamp = now();
   const skipped = options.skippedStages ?? [];
@@ -429,14 +448,8 @@ export function completeStage(state, stage, receipts) {
   if (!sameStage(stage, state.activeStage)) throw new Error(`stage ${stage} is not active; active is ${state.activeStage ?? 'null'}`);
   if (!Array.isArray(receipts) || !receipts.length) throw new Error('completeStage requires at least one evidence receipt');
   const stamped = receipts.map((r) => ({ ...r, timestamp: r.timestamp ?? now() }));
-  for (const receipt of stamped) {
-    const receiptErrors = validateReceipt(receipt);
-    if (receiptErrors.length) throw new Error(`Invalid evidence receipt: ${receiptErrors.join('; ')}`);
-    if (!sameStage(receipt.source, stage)) throw new Error(`receipt source ${receipt.source} must match completing stage ${stage}`);
-  }
-  const qualities = stamped.map((r) => r.quality);
-  if (qualities.some((q) => q === 'failed' || q === 'missing')) throw new Error('completeStage requires receipts with observed or verified quality');
-  if (!qualities.some((q) => q === 'observed' || q === 'verified')) throw new Error('completeStage requires at least one observed or verified receipt');
+  const receiptErrors = completionReceiptErrors(stamped, stage);
+  if (receiptErrors.length) throw new Error(receiptErrors[0]);
   const completedEntry = {
     stage: state.activeStage,
     completedAt: now(),
